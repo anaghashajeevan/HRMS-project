@@ -47,7 +47,7 @@ class ClientVisitListCreateAPIView(APIView):
     permission_classes = [permissions.IsAuthenticated, SalesDepartmentOnly]
 
     def get(self, request):
-        visits = ClientVisit.objects.select_related("owner", "approved_by").prefetch_related("attendees")
+        visits = ClientVisit.objects.select_related("owner", "approved_by", "meeting_outcome").prefetch_related("attendees")
         return Response(ClientVisitSerializer(visits, many=True).data)
 
     def post(self, request):
@@ -73,7 +73,7 @@ class ClientVisitApprovalAPIView(APIView):
     permission_classes = [permissions.IsAuthenticated, SalesHODOnly]
 
     def get(self, request):
-        visits = ClientVisit.objects.select_related("owner", "approved_by").prefetch_related("attendees")
+        visits = ClientVisit.objects.select_related("owner", "approved_by", "meeting_outcome").prefetch_related("attendees")
         return Response(ClientVisitSerializer(visits, many=True).data)
 
     def post(self, request, visit_id):

@@ -5,6 +5,7 @@ import Sidebar from '../../components/Sidebar';
 import Topbar from '../../components/Topbar';
 import { clientVisitsApi, type ClientVisit, type ClientVisitEmployee } from '../../api/clientVisits';
 import { useAuth } from '../../context/AuthContext';
+import { MeetingOutcomePanel, NotesBadge } from './MeetingOutcome';
 
 const initialForm = { company: '', address: '', location: '', meeting_with: '', date: '', start: '', end: '', agenda: '', notes: '', attendees: [] as string[] };
 const weekdayLabels = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
@@ -173,7 +174,7 @@ export default function ClientVisitPlanPage() {
                   </article>)}</div>}
                 </section>
                 <section><h3 className="mb-3 font-bold text-slate-900">Approval history</h3>
-                  {approvalHistoryItems.length === 0 ? <p className="rounded-xl border border-dashed border-slate-300 bg-white p-5 text-sm text-slate-500">Approved and rejected requests will appear here.</p> : <div className="space-y-3">{approvalHistoryItems.map((visit) => <article key={visit.id} className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5"><div className="flex flex-wrap items-start justify-between gap-3"><div><h4 className="font-bold text-slate-900">{visit.customer_company}</h4><p className="text-sm text-slate-500">{visit.meeting_date} · {visit.start_time.slice(0, 5)}–{visit.end_time.slice(0, 5)} · Owner: {visit.owner_name}</p></div><span className={`rounded-full px-3 py-1 text-xs font-bold ${visit.status === 'APPROVED' ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-700'}`}>{visit.status}</span></div><details className="mt-3"><summary className="cursor-pointer text-sm font-semibold text-indigo-700">View decision details</summary><div className="mt-3 space-y-2 text-sm text-slate-600"><p><strong>Company address:</strong> {visit.customer_address}</p><p><strong>Meeting with:</strong> {visit.meeting_with}</p><p><strong>Attendees:</strong> {visit.attendee_details.map((person) => person.full_name).join(', ') || 'None'}</p><p><strong>Agenda:</strong> {visit.agenda || '—'}</p><p><strong>Additional details:</strong> {visit.notes || '—'}</p><p><strong>Reviewed by:</strong> {visit.approver_name || 'Sales HOD'}{visit.approved_at ? ` · ${new Date(visit.approved_at).toLocaleString()}` : ''}</p>{visit.approval_notes && <p><strong>Decision notes:</strong> {visit.approval_notes}</p>}</div></details></article>)}</div>}
+                  {approvalHistoryItems.length === 0 ? <p className="rounded-xl border border-dashed border-slate-300 bg-white p-5 text-sm text-slate-500">Approved and rejected requests will appear here.</p> : <div className="space-y-3">{approvalHistoryItems.map((visit) => <article key={visit.id} className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5"><div className="flex flex-wrap items-start justify-between gap-3"><div><h4 className="font-bold text-slate-900">{visit.customer_company}</h4><p className="text-sm text-slate-500">{visit.meeting_date} · {visit.start_time.slice(0, 5)}–{visit.end_time.slice(0, 5)} · Owner: {visit.owner_name}</p></div><div className="flex items-center gap-2"><span className={`rounded-full px-3 py-1 text-xs font-bold ${visit.status === 'APPROVED' ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-700'}`}>{visit.status}</span><NotesBadge visit={visit} /></div></div><details className="mt-3"><summary className="cursor-pointer text-sm font-semibold text-indigo-700">View decision details</summary><div className="mt-3 space-y-2 text-sm text-slate-600"><p><strong>Company address:</strong> {visit.customer_address}</p><p><strong>Meeting with:</strong> {visit.meeting_with}</p><p><strong>Attendees:</strong> {visit.attendee_details.map((person) => person.full_name).join(', ') || 'None'}</p><p><strong>Agenda:</strong> {visit.agenda || '—'}</p><p><strong>Additional details:</strong> {visit.notes || '—'}</p><p><strong>Reviewed by:</strong> {visit.approver_name || 'Sales HOD'}{visit.approved_at ? ` · ${new Date(visit.approved_at).toLocaleString()}` : ''}</p>{visit.approval_notes && <p><strong>Decision notes:</strong> {visit.approval_notes}</p>}<MeetingOutcomePanel visit={visit} /></div></details></article>)}</div>}
                 </section>
               </>}
             </div>
@@ -268,7 +269,10 @@ export default function ClientVisitPlanPage() {
               <article key={visit.id} className="client-visit-plan-card w-full rounded-2xl border border-slate-200 p-5 shadow-sm transition-shadow duration-200 hover:shadow-md">
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div><h3 className="font-semibold text-slate-900">{visit.customer_company}</h3><p className="mt-1 text-sm text-slate-500">{visit.meeting_with}</p></div>
-                  <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${visit.status === 'APPROVED' ? 'bg-emerald-50 text-emerald-700' : visit.status === 'REJECTED' ? 'bg-rose-50 text-rose-700' : 'bg-amber-50 text-amber-700'}`}>{visit.status}</span>
+                  <div className="flex items-center gap-2">
+                    <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${visit.status === 'APPROVED' ? 'bg-emerald-50 text-emerald-700' : visit.status === 'REJECTED' ? 'bg-rose-50 text-rose-700' : 'bg-amber-50 text-amber-700'}`}>{visit.status}</span>
+                    <NotesBadge visit={visit} />
+                  </div>
                 </div>
                 <p className="mt-3 text-sm text-slate-600">{visit.meeting_date} · {visit.start_time.slice(0, 5)}–{visit.end_time.slice(0, 5)} · Owner: {visit.owner_name}</p>
                 <details className="mt-3 border-t border-slate-100 pt-3">
@@ -281,6 +285,7 @@ export default function ClientVisitPlanPage() {
                     <p><strong>Agenda:</strong> {visit.agenda || '—'}</p><p><strong>Additional details:</strong> {visit.notes || '—'}</p>
                     {visit.approver_name && <p><strong>Reviewed by:</strong> {visit.approver_name}{visit.approved_at ? ` · ${new Date(visit.approved_at).toLocaleString()}` : ''}</p>}
                     {visit.approval_notes && <p><strong>Approval notes:</strong> {visit.approval_notes}</p>}
+                    <MeetingOutcomePanel visit={visit} />
                   </div>
                 </details>
               </article>

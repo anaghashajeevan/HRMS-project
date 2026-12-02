@@ -6,6 +6,27 @@ export interface ClientVisitEmployee {
   employee_id: string;
 }
 
+export interface ClientVisitActionItem {
+  text: string;
+  owner?: string;
+  due?: string;
+}
+
+export interface ClientVisitMeetingOutcome {
+  notes_status: 'DRAFT' | 'APPROVED';
+  has_content: boolean;
+  title: string;
+  summary: string;
+  narrative: string;
+  decisions: string[];
+  action_items: ClientVisitActionItem[];
+  attendees_present: string[];
+  approved_by_name: string;
+  approved_at: string | null;
+  scribe_url: string;
+  updated_at: string;
+}
+
 export interface ClientVisit {
   id: number;
   project_management_project_id: number | string | null;
@@ -26,6 +47,7 @@ export interface ClientVisit {
   approval_notes: string;
   approver_name: string | null;
   approved_at: string | null;
+  meeting_outcome: ClientVisitMeetingOutcome | null;
 }
 
 const BASE = '/client-visits/';
