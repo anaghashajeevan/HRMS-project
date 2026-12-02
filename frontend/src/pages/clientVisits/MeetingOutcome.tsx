@@ -2,11 +2,11 @@ import { CircleDot, ExternalLink, FileCheck2, FilePen } from 'lucide-react';
 import type { ClientVisit } from '../../api/clientVisits';
 
 export function NotesBadge({ visit }: { visit: ClientVisit }) {
-  if (visit.status !== 'APPROVED' || !visit.meeting_outcome) {
+  if (visit.status !== 'APPROVED' || !visit.scribe_outcome) {
     return null;
   }
 
-  if (visit.meeting_outcome.notes_status === 'APPROVED') {
+  if (visit.scribe_outcome.notes_status === 'APPROVED') {
     return (
       <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-700 ring-1 ring-emerald-200">
         <FileCheck2 className="h-3 w-3" />
@@ -28,7 +28,7 @@ export function MeetingOutcomePanel({ visit }: { visit: ClientVisit }) {
     return null;
   }
 
-  const outcome = visit.meeting_outcome;
+  const outcome = visit.scribe_outcome;
   if (!outcome) {
     return <p className="mt-4 text-xs italic text-slate-400">No meeting notes recorded. Notes are optional.</p>;
   }

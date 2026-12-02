@@ -90,7 +90,7 @@ def participant_identities(visit: ClientVisit) -> list[dict]:
 
 def visit_payload(visit: ClientVisit) -> dict:
     try:
-        outcome_obj = visit.meeting_outcome
+        outcome_obj = visit.scribe_outcome
     except ClientVisitMeetingOutcome.DoesNotExist:
         outcome_obj = None
 
@@ -189,7 +189,7 @@ class ScribeVisitListView(_BaseScribeIntegrationView):
             ClientVisit.objects.filter(status=ClientVisit.STATUS_APPROVED, meeting_date__gte=from_date)
             .filter(Q(owner=employee) | Q(attendees=employee))
             .distinct()
-            .select_related("owner__user_account", "meeting_outcome")
+            .select_related("owner__user_account", "scribe_outcome")
             .prefetch_related("attendees__user_account")
             .order_by("meeting_date", "start_time")[:200]
         )
@@ -203,7 +203,7 @@ class ScribeVisitListView(_BaseScribeIntegrationView):
 class ScribeVisitDetailView(_BaseScribeIntegrationView):
     def get(self, request, visit_id: int):
         visit = (
-            ClientVisit.objects.select_related("owner__user_account", "meeting_outcome")
+            ClientVisit.objects.select_related("owner__user_account", "scribe_outcome")
             .prefetch_related("attendees__user_account")
             .filter(pk=visit_id)
             .first()

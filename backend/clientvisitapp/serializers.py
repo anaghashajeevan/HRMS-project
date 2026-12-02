@@ -12,18 +12,24 @@ class ClientVisitSerializer(serializers.ModelSerializer):
     )
     owner_name = serializers.CharField(source="owner.full_name", read_only=True)
     approver_name = serializers.CharField(source="approved_by.full_name", read_only=True, allow_null=True)
+    meeting_started_by_name = serializers.CharField(source="meeting_started_by.full_name", read_only=True, allow_null=True)
+    checked_out_by_name = serializers.CharField(source="checked_out_by.full_name", read_only=True, allow_null=True)
     attendee_details = serializers.SerializerMethodField()
-    meeting_outcome = serializers.SerializerMethodField()
+    location_coordinates_available = serializers.SerializerMethodField()
+    has_check_in = serializers.SerializerMethodField()
+    current_employee_checked_in = serializers.SerializerMethodField()
+    scribe_outcome = serializers.SerializerMethodField()
 
     class Meta:
         model = ClientVisit
         fields = [
             "id", "project_management_project_id", "customer_company", "customer_address", "customer_location",
             "meeting_with", "meeting_date", "start_time", "end_time", "agenda", "notes",
-            "owner", "owner_name", "attendees", "attendee_details", "status", "approval_notes",
-            "approved_by", "approver_name", "approved_at", "meeting_outcome", "created_at", "updated_at",
+            "owner", "owner_name", "attendees", "attendee_details", "location_coordinates_available", "has_check_in", "current_employee_checked_in", "status", "approval_notes",
+            "approved_by", "approver_name", "approved_at", "meeting_started_at", "meeting_started_by", "meeting_started_by_name", "checked_out_at", "checked_out_by", "checked_out_by_name",
+            "meeting_outcome", "meeting_notes", "scribe_outcome", "created_at", "updated_at",
         ]
-        read_only_fields = ["id", "owner", "owner_name", "attendee_details", "status", "approval_notes", "approved_by", "approver_name", "approved_at", "meeting_outcome", "created_at", "updated_at"]
+        read_only_fields = ["id", "owner", "owner_name", "attendee_details", "location_coordinates_available", "has_check_in", "current_employee_checked_in", "status", "approval_notes", "approved_by", "approver_name", "approved_at", "meeting_started_at", "meeting_started_by", "meeting_started_by_name", "checked_out_at", "checked_out_by", "checked_out_by_name", "meeting_outcome", "meeting_notes", "scribe_outcome", "created_at", "updated_at"]
 
     def get_attendee_details(self, obj):
         return [
@@ -31,9 +37,9 @@ class ClientVisitSerializer(serializers.ModelSerializer):
             for employee in obj.attendees.all()
         ]
 
-    def get_meeting_outcome(self, obj):
+    def get_scribe_outcome(self, obj):
         try:
-            outcome = obj.meeting_outcome
+            outcome = obj.scribe_outcome
         except ClientVisitMeetingOutcome.DoesNotExist:
             return None
         return {
@@ -50,6 +56,19 @@ class ClientVisitSerializer(serializers.ModelSerializer):
             "scribe_url": outcome.scribe_url,
             "updated_at": outcome.updated_at.isoformat(),
         }
+
+    def get_location_coordinates_available(self, obj):
+        return obj.customer_latitude is not None and obj.customer_longitude is not None
+
+    def get_has_check_in(self, obj):
+        if "check_ins" in getattr(obj, "_prefetched_objects_cache", {}):
+            return bool(obj.check_ins.all())
+        return obj.check_ins.exists()
+
+    def get_current_employee_checked_in(self, obj):
+        user = self.context.get("request")
+        employee = getattr(getattr(user, "user", None), "employee", None)
+        return bool(employee and obj.check_ins.filter(employee=employee, is_within_geofence=True).exists())
 
     def validate(self, attrs):
         start = attrs.get("start_time", getattr(self.instance, "start_time", None))
