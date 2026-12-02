@@ -1728,7 +1728,7 @@ import {
   Clock,
   Activity,
   MessageCircle,Gift,
-  Package,Image, ArrowLeft
+  Package,Image, ArrowLeft, MapPin
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useCompanyLogo } from '../hooks/useCompanyLogo';
@@ -1741,6 +1741,7 @@ interface NavItem {
   icon: React.ComponentType<{ className?: string }>;
   to: string;
   allowedRoles: string[];
+  allowedDepartments?: string[];
 }
 
 interface NavGroup {
@@ -1766,6 +1767,13 @@ const mainNav: NavEntry[] = [
     icon: LayoutDashboard,
     to: '/dashboard',
     allowedRoles: ['SYSTEM_ADMIN', 'HR_ADMIN', 'MANAGER', 'EMPLOYEE','REPORTING_MANAGER','HOD'],
+  },
+  {
+    label: 'Client Visit Plan',
+    icon: MapPin,
+    to: '/client-visits',
+    allowedRoles: ['SYSTEM_ADMIN', 'HR_ADMIN', 'MANAGER', 'EMPLOYEE', 'REPORTING_MANAGER', 'HOD'],
+    allowedDepartments: ['sales'],
   },
   {
     label: 'Employees',
@@ -2356,9 +2364,13 @@ export default function Sidebar() {
   const { logo } = useCompanyLogo();
   const userRoles = user?.role_codes || [];
   const isAdministrator = userRoles.some((role) => role.toUpperCase() === 'ADMIN');
+  const canManageClientVisits = userRoles.some((role) => ['SYSTEM_ADMIN', 'HR_ADMIN'].includes(role.toUpperCase()));
 
   const canAccess = (item: NavItem) =>
-    isAdministrator || item.allowedRoles.some((role) => userRoles.includes(role));
+    (isAdministrator || item.allowedRoles.some((role) => userRoles.includes(role))) &&
+    (item.to === '/client-visits' && canManageClientVisits || !item.allowedDepartments || item.allowedDepartments.some((department) =>
+      user?.employee?.department_name?.toLocaleLowerCase().includes(department)
+    ));
 
   const canAccessGroup = (group: NavGroup) =>
     isAdministrator || group.allowedRoles.some((role) => userRoles.includes(role));

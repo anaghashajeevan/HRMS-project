@@ -134,13 +134,15 @@ import {
   CheckCircle2, AlertCircle, Mail, FileText, HelpCircle, Inbox
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
-import { useNavigate } from 'react-router-dom';
+import { NavLink, useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import ChangePasswordModal from './ChangePasswordModal';
 import { notificationsApi } from '../api/workflow';
+import { useCompanyLogo } from '../hooks/useCompanyLogo';
 
 export default function Topbar() {
   const { user } = useAuth();
+  const { logo } = useCompanyLogo();
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
@@ -242,12 +244,20 @@ export default function Topbar() {
     : user?.username?.[0]?.toUpperCase() || 'U';
 
   return (
-    <header className="flex h-16 items-center justify-between border-b border-gray-200 bg-white px-6">
+    <header className="flex h-16 items-center justify-between border-b border-gray-200 bg-white px-3 md:px-6">
       <h2 className="text-lg font-semibold text-gray-800">
         {/* Welcome back, {user?.employee?.first_name || user?.username || 'User'} 👋 */}
       </h2>
 
-      <div className="flex items-center gap-4">
+      <NavLink to="/dashboard" aria-label="HRMS home" className="mr-auto flex items-center md:hidden">
+        {logo.logo_url ? (
+          <img src={logo.logo_url} alt={logo.name || 'Company logo'} className="h-9 max-w-32 object-contain" />
+        ) : (
+          <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-700 text-[10px] font-bold text-white">{logo.name.slice(0, 4).toUpperCase() || 'HRMS'}</span>
+        )}
+      </NavLink>
+
+      <div className="flex items-center gap-2 md:gap-4">
         {/* NOTIFICATIONS DROPDOWN */}
         <div className="relative" ref={notifRef}>
           <button 

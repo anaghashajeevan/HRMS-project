@@ -29,9 +29,7 @@ class RoleSerializer(serializers.ModelSerializer):
 
 class EmployeeMiniSerializer(serializers.ModelSerializer):
     full_name = serializers.CharField(read_only=True)
-    department_name = serializers.CharField(
-        source='structure_location.name', read_only=True, default=None
-    )
+    department_name = serializers.SerializerMethodField()
     position_title = serializers.CharField(
         source='position.title', read_only=True, default=None
     )
@@ -45,6 +43,10 @@ class EmployeeMiniSerializer(serializers.ModelSerializer):
             'department_name', 'position_title',
         ]
         read_only_fields = fields
+
+    def get_department_name(self, obj):
+        department = obj.department or obj.structure_location
+        return department.name if department else None
         
     
 

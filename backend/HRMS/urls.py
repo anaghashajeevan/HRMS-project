@@ -69,6 +69,7 @@ urlpatterns = [
     path('admin/', admin.site.urls),
     path('api/v1/', include('HRMSapp.urls')),
     path('api/v1/reimbursements/', include('reimbursementapp.urls')),
+    path('api/v1/client-visits/', include('clientvisitapp.urls')),
     path('api/v1/attendance/', include('attendanceapp.urls')), 
     path('api/v1/leave/', include('leaveapp.urls')),
     path('api/v1/policies/', include('policyapp.urls')),
