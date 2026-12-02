@@ -22,10 +22,29 @@ export interface ClientVisit {
   owner_name: string;
   attendees: string[];
   attendee_details: ClientVisitEmployee[];
+  location_coordinates_available: boolean;
+  has_check_in: boolean;
+  current_employee_checked_in: boolean;
   status: 'PENDING' | 'APPROVED' | 'REJECTED';
   approval_notes: string;
   approver_name: string | null;
   approved_at: string | null;
+  meeting_started_at: string | null;
+  meeting_started_by: string | null;
+  meeting_started_by_name: string | null;
+  checked_out_at: string | null;
+  checked_out_by: string | null;
+  checked_out_by_name: string | null;
+  meeting_outcome: 'INTERESTED' | 'NOT_INTERESTED' | '';
+  meeting_notes: string;
+}
+
+export interface ClientVisitLocationStatus {
+  visit_id: number;
+  radius_meters: number;
+  company: { latitude: number | null; longitude: number | null };
+  employees: Array<{ employee_id: string; name: string; distance_meters: number; accuracy_meters: number; is_within_geofence: boolean; checked_in_at: string; latitude: number; longitude: number }>;
+  expected_employees: Array<{ employee_id: string; name: string }>;
 }
 
 const BASE = '/client-visits/';
@@ -43,4 +62,14 @@ export const clientVisitsApi = {
     (await api.get(`${BASE}approvals/`)).data,
   decide: async (id: number, action: 'approve' | 'reject', notes = ''): Promise<ClientVisit> =>
     (await api.post(`${BASE}approvals/${id}/`, { action, notes })).data,
+  checkIn: async (id: number, coords: { latitude: number; longitude: number; accuracy: number }) =>
+    (await api.post(`${BASE}${id}/check-in/`, coords)).data as { checked_in_at: string; distance_meters: number; is_within_geofence: boolean; radius_meters: number },
+  startMeeting: async (id: number): Promise<ClientVisit> =>
+    (await api.post(`${BASE}${id}/start-meeting/`)).data,
+  checkOut: async (id: number, report: { meeting_outcome: 'INTERESTED' | 'NOT_INTERESTED'; meeting_notes: string }): Promise<ClientVisit> =>
+    (await api.post(`${BASE}${id}/check-out/`, report)).data,
+  locations: async (id: number): Promise<ClientVisitLocationStatus> =>
+    (await api.get(`${BASE}${id}/locations/`)).data,
+  updateLocation: async (id: number, customer_location: string) =>
+    (await api.patch(`${BASE}${id}/location/`, { customer_location })).data,
 };

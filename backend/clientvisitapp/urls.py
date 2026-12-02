@@ -1,10 +1,15 @@
 from django.urls import path
 
-from .views import ClientVisitApprovalAPIView, ClientVisitListCreateAPIView, ClientVisitOptionsAPIView
+from .views import ClientVisitApprovalAPIView, ClientVisitCheckInAPIView, ClientVisitCheckOutAPIView, ClientVisitListCreateAPIView, ClientVisitLocationUpdateAPIView, ClientVisitLocationsAPIView, ClientVisitOptionsAPIView, ClientVisitStartAPIView
 
 urlpatterns = [
     path("options/", ClientVisitOptionsAPIView.as_view(), name="client-visit-options"),
     path("approvals/", ClientVisitApprovalAPIView.as_view(), name="client-visit-approvals"),
     path("approvals/<int:visit_id>/", ClientVisitApprovalAPIView.as_view(), name="client-visit-approval-action"),
+    path("<int:visit_id>/check-in/", ClientVisitCheckInAPIView.as_view(), name="client-visit-check-in"),
+    path("<int:visit_id>/start-meeting/", ClientVisitStartAPIView.as_view(), name="client-visit-start-meeting"),
+    path("<int:visit_id>/check-out/", ClientVisitCheckOutAPIView.as_view(), name="client-visit-check-out"),
+    path("<int:visit_id>/locations/", ClientVisitLocationsAPIView.as_view(), name="client-visit-locations"),
+    path("<int:visit_id>/location/", ClientVisitLocationUpdateAPIView.as_view(), name="client-visit-location-update"),
     path("", ClientVisitListCreateAPIView.as_view(), name="client-visit-list-create"),
 ]
