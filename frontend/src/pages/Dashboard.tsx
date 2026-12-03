@@ -1116,7 +1116,9 @@ export default function Dashboard() {
   const isEmployeeOnly = !isHR && !isManager;
 
   return (
-    <div className="flex h-screen bg-gray-50" style={{ fontFamily: "'Plus Jakarta Sans', 'Segoe UI', sans-serif" }}>
+    <>
+      <MobileHRMSLauncher user={user} onNavigate={navigate} />
+    <div className="hidden h-screen bg-gray-50 md:flex" style={{ fontFamily: "'Plus Jakarta Sans', 'Segoe UI', sans-serif" }}>
       <style>{`
         @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Sora:wght@600;700;800&display=swap');
 
@@ -1379,12 +1381,67 @@ export default function Dashboard() {
         <Footer />
       </div>
     </div>
+    </>
   );
 }
 
 // ==============================================================================
 // SUPPORTING DESIGN COMPONENTS
 // ==============================================================================
+
+function MobileHRMSLauncher({ user, onNavigate }: { user: any; onNavigate: (path: string) => void }) {
+  const roles = new Set((user?.role_codes || []).map((role: string) => role.toUpperCase()));
+  const canApprove = ['SYSTEM_ADMIN', 'HR_ADMIN', 'MANAGER', 'REPORTING_MANAGER', 'HOD'].some((role) => roles.has(role));
+  const isHr = ['SYSTEM_ADMIN', 'HR_ADMIN'].some((role) => roles.has(role));
+  const name = user?.employee?.first_name || user?.username || 'there';
+  const launchers = [
+    { label: 'My Attendance', icon: Calendar, to: '/my-attendance', tone: 'bg-indigo-100 text-indigo-700' },
+    { label: 'Apply Leave', icon: Calendar, to: '/leave/apply', tone: 'bg-pink-100 text-pink-700' },
+    { label: 'My Leave', icon: BookOpen, to: '/leave', tone: 'bg-violet-100 text-violet-700' },
+    { label: 'My Profile', icon: Heart, to: '/profile', tone: 'bg-rose-100 text-rose-700' },
+    { label: 'My Assets', icon: Building2, to: '/assets/my-assets', tone: 'bg-amber-100 text-amber-700' },
+    { label: 'Policies', icon: FileText, to: '/policies/library', tone: 'bg-sky-100 text-sky-700' },
+    { label: 'My Claims', icon: ClipboardCheck, to: '/reimbursements/my-claims', tone: 'bg-emerald-100 text-emerald-700' },
+    { label: 'Performance', icon: Trophy, to: '/my-performance', tone: 'bg-fuchsia-100 text-fuchsia-700' },
+    ...(canApprove ? [{ label: 'Approvals', icon: CheckSquare, to: '/approvals', tone: 'bg-orange-100 text-orange-700' }] : []),
+    ...(isHr ? [{ label: 'People', icon: Users, to: '/employees', tone: 'bg-teal-100 text-teal-700' }] : []),
+  ];
+
+  return (
+    <main className="min-h-screen bg-gradient-to-b from-rose-50 via-white to-white px-5 pb-28 pt-8 md:hidden" style={{ fontFamily: "'Plus Jakarta Sans', 'Segoe UI', sans-serif" }}>
+      <div className="mb-7 flex items-center justify-between">
+        <div>
+          <p className="text-xs font-bold uppercase tracking-[0.18em] text-pink-600">HRMS Portal</p>
+          <h1 className="mt-1 text-2xl font-extrabold tracking-tight text-slate-900">Hello, {name}</h1>
+          <p className="mt-1 text-sm text-slate-500">Your workday, in one place.</p>
+        </div>
+        <button type="button" onClick={() => onNavigate('/profile')} className="grid h-12 w-12 place-items-center rounded-2xl bg-gradient-to-br from-pink-500 to-rose-500 text-lg font-bold text-white shadow-lg shadow-pink-200" aria-label="Open profile">
+          {(name as string).slice(0, 1).toUpperCase()}
+        </button>
+      </div>
+
+      <section className="mb-7 overflow-hidden rounded-3xl bg-gradient-to-br from-pink-500 via-rose-500 to-fuchsia-600 p-5 text-white shadow-xl shadow-pink-200">
+        <p className="text-xs font-bold uppercase tracking-[0.15em] text-white/75">Today</p>
+        <h2 className="mt-2 text-xl font-bold">Ready for a productive day?</h2>
+        <p className="mt-1 text-sm text-white/80">Access your people, attendance, leave, and more.</p>
+        <button type="button" onClick={() => onNavigate('/my-attendance')} className="mt-4 rounded-xl bg-white px-4 py-2 text-sm font-bold text-pink-600 shadow-sm">Check attendance</button>
+      </section>
+
+      <section>
+        <div className="mb-3 flex items-center justify-between"><h2 className="text-base font-bold text-slate-900">My apps</h2><span className="text-xs font-medium text-slate-400">{launchers.length} shortcuts</span></div>
+        <div className="grid grid-cols-4 gap-x-3 gap-y-6">
+          {launchers.map((item) => {
+            const Icon = item.icon;
+            return <button key={item.label} type="button" onClick={() => onNavigate(item.to)} className="flex min-w-0 flex-col items-center gap-2 text-center active:scale-95">
+              <span className={`grid h-14 w-14 place-items-center rounded-2xl shadow-sm ${item.tone}`}><Icon className="h-6 w-6" /></span>
+              <span className="line-clamp-2 text-[11px] font-semibold leading-tight text-slate-700">{item.label}</span>
+            </button>;
+          })}
+        </div>
+      </section>
+    </main>
+  );
+}
 
 function EmployeeQuickLinkCard({ icon: Icon, title, description, onClick, color }: any) {
   const colorMap: any = {

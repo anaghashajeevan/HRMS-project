@@ -256,6 +256,7 @@ import { AuthProvider } from './context/AuthContext';
 import ProtectedRoute from './components/ProtectedRoute';
 import MobileNavigation from './components/mobile/MobileNavigation';
 import Login from './pages/Login';
+import NexusOneLaunchPage from './pages/NexusOneLaunchPage';
 import ForgotPassword from './pages/ForgotPassword';
 import Dashboard from './pages/Dashboard';
 import Unauthorized from './pages/Unauthorized';
@@ -393,7 +394,8 @@ export default function App() {
 
         <Routes>
           {/* ==================== PUBLIC ROUTES ==================== */}
-          <Route path="/login" element={<Login />} />
+          <Route path="/login" element={<NexusOneLaunchPage />} />
+          <Route path="/sso/callback" element={<Login />} />
           <Route path="/forgot-password" element={<ForgotPassword />} />
           <Route path="/unauthorized" element={<Unauthorized />} />
 

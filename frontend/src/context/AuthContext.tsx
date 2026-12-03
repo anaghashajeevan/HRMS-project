@@ -23,7 +23,7 @@ const AuthContext = createContext<AuthContextType | undefined>(undefined);
  */
 const isSsoCallbackDocument = () => {
   const query = new URLSearchParams(window.location.search);
-  return window.location.pathname === '/hrms/login' && Boolean(query.get('code'));
+  return window.location.pathname === '/hrms/sso/callback' && Boolean(query.get('code'));
 };
 
 const isFreshDocumentNavigation = () => {
