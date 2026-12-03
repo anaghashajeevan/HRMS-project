@@ -439,9 +439,35 @@ class ClientVisitCheckOutAPIView(APIView):
             visit.checked_out_by = employee
             visit.meeting_outcome = outcome
             visit.meeting_notes = notes
-            visit.save(update_fields=["checked_out_at", "checked_out_by", "meeting_outcome", "meeting_notes", "updated_at"])
+            visit.salespie_sync_status = "PENDING"
+            visit.salespie_sync_error = ""
+            visit.save(update_fields=["checked_out_at", "checked_out_by", "meeting_outcome", "meeting_notes", "salespie_sync_status", "salespie_sync_error", "updated_at"])
 
-        return Response(ClientVisitSerializer(visit).data)
+        from .salespie_sync import sync_client_visit_to_salespie
+        visit = sync_client_visit_to_salespie(visit.pk)
+        return Response(ClientVisitSerializer(visit, context={"request": request}).data)
+
+
+class ClientVisitSalesPieRetryAPIView(APIView):
+    permission_classes = [permissions.IsAuthenticated, SalesDepartmentOnly]
+
+    def post(self, request, visit_id):
+        employee = getattr(request.user, "employee", None)
+        try:
+            visit = ClientVisit.objects.get(pk=visit_id)
+        except ClientVisit.DoesNotExist:
+            return Response({"detail": "Client visit not found."}, status=404)
+        if employee != visit.owner and not visit.attendees.filter(pk=employee.pk if employee else None).exists() and not can_view_visit_locations(request.user):
+            return Response({"detail": "Only visit participants, Admins, or the Sales HOD can retry this sync."}, status=403)
+        if visit.meeting_outcome not in (ClientVisit.MEETING_INTERESTED, ClientVisit.MEETING_NOT_INTERESTED) or not visit.checked_out_at:
+            return Response({"detail": "Only completed visits with a saved outcome can be synced to SalesPie."}, status=400)
+        if visit.salespie_sync_status == "SYNCED":
+            return Response(ClientVisitSerializer(visit, context={"request": request}).data)
+
+        from .salespie_sync import sync_client_visit_to_salespie
+        visit = sync_client_visit_to_salespie(visit.pk)
+        response_status = status.HTTP_200_OK if visit.salespie_sync_status == "SYNCED" else status.HTTP_502_BAD_GATEWAY
+        return Response(ClientVisitSerializer(visit, context={"request": request}).data, status=response_status)
 
 
 class ClientVisitStartAPIView(APIView):

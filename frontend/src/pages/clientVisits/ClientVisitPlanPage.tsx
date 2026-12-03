@@ -6,8 +6,25 @@ import Topbar from '../../components/Topbar';
 import { clientVisitsApi, type ClientVisit, type ClientVisitEmployee, type ClientVisitLocationStatus } from '../../api/clientVisits';
 import { useAuth } from '../../context/AuthContext';
 
-const initialForm = { company: '', address: '', location: '', meeting_with: '', date: '', start: '', end: '', agenda: '', notes: '', attendees: [] as string[] };
+const initialForm = { company: '', address: '', location: '', meeting_with: '', meeting_contact: '', date: '', start: '', end: '', agenda: '', notes: '', attendees: [] as string[] };
 const weekdayLabels = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+const phoneCountries = [
+  { region: 'IN', label: 'India', dial: '+91' }, { region: 'US', label: 'United States', dial: '+1' },
+  { region: 'GB', label: 'United Kingdom', dial: '+44' }, { region: 'AE', label: 'United Arab Emirates', dial: '+971' },
+  { region: 'AU', label: 'Australia', dial: '+61' }, { region: 'CA', label: 'Canada', dial: '+1' },
+  { region: 'SG', label: 'Singapore', dial: '+65' }, { region: 'SA', label: 'Saudi Arabia', dial: '+966' },
+  { region: 'QA', label: 'Qatar', dial: '+974' }, { region: 'OM', label: 'Oman', dial: '+968' },
+  { region: 'NZ', label: 'New Zealand', dial: '+64' }, { region: 'ZA', label: 'South Africa', dial: '+27' },
+  { region: 'DE', label: 'Germany', dial: '+49' }, { region: 'FR', label: 'France', dial: '+33' },
+  { region: 'JP', label: 'Japan', dial: '+81' }, { region: 'CN', label: 'China', dial: '+86' },
+  { region: 'LK', label: 'Sri Lanka', dial: '+94' }, { region: 'NP', label: 'Nepal', dial: '+977' },
+  { region: 'BD', label: 'Bangladesh', dial: '+880' }, { region: 'PK', label: 'Pakistan', dial: '+92' },
+];
+
+function browserPhoneCountry() {
+  const region = typeof navigator === 'undefined' ? '' : navigator.language.split('-')[1]?.toUpperCase();
+  return phoneCountries.find((country) => country.region === region) || phoneCountries[0];
+}
 
 function localDateKey(date: Date) {
   const year = date.getFullYear();
@@ -21,6 +38,7 @@ export default function ClientVisitPlanPage() {
   const [employees, setEmployees] = useState<ClientVisitEmployee[]>([]);
   const [visits, setVisits] = useState<ClientVisit[]>([]);
   const [form, setForm] = useState(initialForm);
+  const [phoneCountryCode, setPhoneCountryCode] = useState(() => browserPhoneCountry().dial);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [isFormOpen, setIsFormOpen] = useState(false);
@@ -35,6 +53,7 @@ export default function ClientVisitPlanPage() {
   const [checkoutOutcome, setCheckoutOutcome] = useState<'INTERESTED' | 'NOT_INTERESTED'>('INTERESTED');
   const [checkoutNotes, setCheckoutNotes] = useState('');
   const [checkoutSaving, setCheckoutSaving] = useState(false);
+  const [salesPieRetryId, setSalesPieRetryId] = useState<number | null>(null);
   const [locationVisit, setLocationVisit] = useState<ClientVisit | null>(null);
   const [locationData, setLocationData] = useState<ClientVisitLocationStatus | null>(null);
   const [locationLoading, setLocationLoading] = useState(false);
@@ -167,17 +186,38 @@ export default function ClientVisitPlanPage() {
     if (checkoutNotes.trim().length < 3) { toast.error('Add a short meeting summary before checking out.'); return; }
     setCheckoutSaving(true);
     try {
-      await clientVisitsApi.checkOut(checkoutVisit.id, {
+      const completedVisit = await clientVisitsApi.checkOut(checkoutVisit.id, {
         meeting_outcome: checkoutOutcome,
         meeting_notes: checkoutNotes.trim(),
       });
       toast.success('Meeting checked out and report saved');
+      if (completedVisit.salespie_sync_status === 'FAILED') {
+        toast.error(`SalesPie sync failed: ${completedVisit.salespie_sync_error}`);
+      } else if (completedVisit.salespie_sync_status === 'SYNCED') {
+        toast.success(completedVisit.meeting_outcome === 'INTERESTED' ? 'SalesPie account and Rank E opportunity created' : 'SalesPie PIC contact created');
+      }
       setCheckoutVisit(null);
       setCheckoutNotes('');
       await reload();
     } catch (error: any) {
       toast.error(error?.response?.data?.detail || error?.response?.data?.meeting_notes || error?.response?.data?.meeting_outcome || 'Could not check out the meeting');
     } finally { setCheckoutSaving(false); }
+  };
+
+  const retrySalesPieSync = async (visit: ClientVisit) => {
+    setSalesPieRetryId(visit.id);
+    try {
+      const updated = await clientVisitsApi.retrySalesPieSync(visit.id);
+      setVisits((current) => current.map((item) => item.id === updated.id ? updated : item));
+      if (updated.salespie_sync_status === 'SYNCED') toast.success(updated.meeting_outcome === 'INTERESTED' ? 'SalesPie account and Rank E opportunity created' : 'SalesPie PIC contact created');
+      else toast.error(updated.salespie_sync_error || 'SalesPie sync is still pending');
+    } catch (error: any) {
+      const failedVisit = error?.response?.data;
+      if (failedVisit?.id && failedVisit?.salespie_sync_status) {
+        setVisits((current) => current.map((item) => item.id === failedVisit.id ? failedVisit : item));
+      }
+      toast.error(error?.response?.data?.detail || 'Could not retry the SalesPie sync');
+    } finally { setSalesPieRetryId(null); }
   };
 
   useEffect(() => {
@@ -203,7 +243,7 @@ export default function ClientVisitPlanPage() {
       const created = await clientVisitsApi.create({
         customer_company: form.company.trim(),
         customer_address: form.address.trim(),
-        customer_location: form.location.trim(), meeting_with: form.meeting_with.trim(),
+        customer_location: form.location.trim(), meeting_with: form.meeting_with.trim(), meeting_contact: form.meeting_contact.trim() ? (form.meeting_contact.trim().startsWith('+') ? form.meeting_contact.trim() : `${phoneCountryCode} ${form.meeting_contact.trim()}`) : '',
         meeting_date: form.date, start_time: form.start, end_time: form.end,
         agenda: form.agenda.trim(), notes: form.notes.trim(), attendees: form.attendees,
       });
@@ -247,12 +287,12 @@ export default function ClientVisitPlanPage() {
                 <section><div className="mb-3 flex items-center justify-between"><h3 className="font-bold text-slate-900">Approval requests</h3><span className="rounded-full bg-amber-50 px-3 py-1 text-xs font-bold text-amber-700">{pendingApprovalItems.length} pending</span></div>
                   {pendingApprovalItems.length === 0 ? <p className="rounded-xl border border-dashed border-slate-300 bg-white p-5 text-sm text-slate-500">No client visit requests are waiting for your review.</p> : <div className="space-y-3">{pendingApprovalItems.map((visit) => <article key={visit.id} className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
                     <div className="flex flex-wrap items-start justify-between gap-3"><div><h4 className="text-base font-bold text-slate-900">{visit.customer_company}</h4><p className="text-sm text-slate-500">Submitted by {visit.owner_name} · {visit.meeting_date} · {visit.start_time.slice(0, 5)}–{visit.end_time.slice(0, 5)}</p></div><span className="rounded-full bg-amber-50 px-3 py-1 text-xs font-bold text-amber-700">Pending</span></div>
-                    <details className="mt-3"><summary className="cursor-pointer text-sm font-semibold text-indigo-700">View full request</summary><div className="mt-3 grid gap-2 text-sm text-slate-600 sm:grid-cols-2"><p><strong>Company address:</strong> {visit.customer_address}</p><p><strong>Meeting with:</strong> {visit.meeting_with}</p><p className="sm:col-span-2"><strong>Attendees:</strong> {visit.attendee_details.map((person) => `${person.full_name} (${person.employee_id})`).join(', ') || 'None'}</p><p className="sm:col-span-2"><strong>Google Maps:</strong> <a className="text-indigo-700 hover:underline" target="_blank" rel="noreferrer" href={visit.customer_location.startsWith('http') ? visit.customer_location : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(visit.customer_location)}`}>{visit.customer_location}</a></p><p className="sm:col-span-2"><strong>Agenda:</strong> {visit.agenda || '—'}</p><p className="sm:col-span-2"><strong>Additional details:</strong> {visit.notes || '—'}</p></div></details>
+                    <details className="mt-3"><summary className="cursor-pointer text-sm font-semibold text-indigo-700">View full request</summary><div className="mt-3 grid gap-2 text-sm text-slate-600 sm:grid-cols-2"><p><strong>Company address:</strong> {visit.customer_address}</p><p><strong>Meeting with:</strong> {visit.meeting_with}</p>{visit.meeting_contact && <p><strong>Contact number:</strong> {visit.meeting_contact}</p>}<p className="sm:col-span-2"><strong>Attendees:</strong> {visit.attendee_details.map((person) => `${person.full_name} (${person.employee_id})`).join(', ') || 'None'}</p><p className="sm:col-span-2"><strong>Google Maps:</strong> <a className="text-indigo-700 hover:underline" target="_blank" rel="noreferrer" href={visit.customer_location.startsWith('http') ? visit.customer_location : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(visit.customer_location)}`}>{visit.customer_location}</a></p><p className="sm:col-span-2"><strong>Agenda:</strong> {visit.agenda || '—'}</p><p className="sm:col-span-2"><strong>Additional details:</strong> {visit.notes || '—'}</p></div></details>
                     <div className="mt-4 flex flex-wrap gap-2 border-t border-slate-100 pt-4"><button type="button" disabled={actioningId === visit.id} onClick={() => void decideApproval(visit, 'approve')} className="inline-flex items-center gap-2 rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-60">{actioningId === visit.id ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle2 className="h-4 w-4" />}Approve</button><button type="button" disabled={actioningId === visit.id} onClick={() => void decideApproval(visit, 'reject')} className="inline-flex items-center gap-2 rounded-lg border border-rose-200 px-4 py-2 text-sm font-semibold text-rose-700 hover:bg-rose-50 disabled:opacity-60"><XCircle className="h-4 w-4" />Reject</button></div>
                   </article>)}</div>}
                 </section>
                 <section><h3 className="mb-3 font-bold text-slate-900">Approval history</h3>
-                  {approvalHistoryItems.length === 0 ? <p className="rounded-xl border border-dashed border-slate-300 bg-white p-5 text-sm text-slate-500">Approved and rejected requests will appear here.</p> : <div className="space-y-3">{approvalHistoryItems.map((visit) => <article key={visit.id} className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5"><div className="flex flex-wrap items-start justify-between gap-3"><div><h4 className="font-bold text-slate-900">{visit.customer_company}</h4><p className="text-sm text-slate-500">{visit.meeting_date} · {visit.start_time.slice(0, 5)}–{visit.end_time.slice(0, 5)} · Owner: {visit.owner_name}</p></div><span className={`rounded-full px-3 py-1 text-xs font-bold ${visit.status === 'APPROVED' ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-700'}`}>{visit.status}</span></div><details className="mt-3"><summary className="cursor-pointer text-sm font-semibold text-indigo-700">View decision details</summary><div className="mt-3 space-y-2 text-sm text-slate-600"><p><strong>Company address:</strong> {visit.customer_address}</p><p><strong>Meeting with:</strong> {visit.meeting_with}</p><p><strong>Attendees:</strong> {visit.attendee_details.map((person) => person.full_name).join(', ') || 'None'}</p><p><strong>Agenda:</strong> {visit.agenda || '—'}</p><p><strong>Additional details:</strong> {visit.notes || '—'}</p><p><strong>Reviewed by:</strong> {visit.approver_name || 'Sales HOD'}{visit.approved_at ? ` · ${new Date(visit.approved_at).toLocaleString()}` : ''}</p>{visit.approval_notes && <p><strong>Decision notes:</strong> {visit.approval_notes}</p>}</div></details></article>)}</div>}
+                  {approvalHistoryItems.length === 0 ? <p className="rounded-xl border border-dashed border-slate-300 bg-white p-5 text-sm text-slate-500">Approved and rejected requests will appear here.</p> : <div className="space-y-3">{approvalHistoryItems.map((visit) => <article key={visit.id} className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5"><div className="flex flex-wrap items-start justify-between gap-3"><div><h4 className="font-bold text-slate-900">{visit.customer_company}</h4><p className="text-sm text-slate-500">{visit.meeting_date} · {visit.start_time.slice(0, 5)}–{visit.end_time.slice(0, 5)} · Owner: {visit.owner_name}</p></div><span className={`rounded-full px-3 py-1 text-xs font-bold ${visit.status === 'APPROVED' ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-700'}`}>{visit.status}</span></div><details className="mt-3"><summary className="cursor-pointer text-sm font-semibold text-indigo-700">View decision details</summary><div className="mt-3 space-y-2 text-sm text-slate-600"><p><strong>Company address:</strong> {visit.customer_address}</p><p><strong>Meeting with:</strong> {visit.meeting_with}</p>{visit.meeting_contact && <p><strong>Contact number:</strong> {visit.meeting_contact}</p>}<p><strong>Attendees:</strong> {visit.attendee_details.map((person) => person.full_name).join(', ') || 'None'}</p><p><strong>Agenda:</strong> {visit.agenda || '—'}</p><p><strong>Additional details:</strong> {visit.notes || '—'}</p><p><strong>Reviewed by:</strong> {visit.approver_name || 'Sales HOD'}{visit.approved_at ? ` · ${new Date(visit.approved_at).toLocaleString()}` : ''}</p>{visit.approval_notes && <p><strong>Decision notes:</strong> {visit.approval_notes}</p>}</div></details></article>)}</div>}
                 </section>
               </>}
             </div>
@@ -294,6 +334,7 @@ export default function ClientVisitPlanPage() {
               <label className="sm:col-span-2 text-sm font-medium text-slate-700">Company address<input required maxLength={500} value={form.address} onChange={(e) => setForm({ ...form, address: e.target.value })} placeholder="Enter the company's full address" className="mt-1.5 w-full rounded-lg border border-slate-300 px-3 py-2.5" /></label>
               <label className="sm:col-span-2 text-sm font-medium text-slate-700">Google Maps location <div className="mt-1.5 flex gap-2"><input required value={form.location} onChange={(e) => setForm({ ...form, location: e.target.value })} placeholder="Paste a Google Maps place or pin link" className="min-w-0 flex-1 rounded-lg border border-slate-300 px-3 py-2.5" />{form.location && <a target="_blank" rel="noreferrer" href={form.location.startsWith('http') ? form.location : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(form.location)}`} className="inline-flex items-center gap-1 rounded-lg border border-slate-300 px-3 text-sm text-indigo-700 hover:bg-indigo-50"><MapPin className="h-4 w-4" /><ExternalLink className="h-4 w-4" /></a>}</div><span className="mt-1 block text-xs font-normal text-slate-500">Coordinates are extracted from the pin link or looked up automatically. OpenStreetMap fallback data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer" className="underline">OpenStreetMap contributors</a>.</span></label>
               <label className="text-sm font-medium text-slate-700">Meeting with<input required value={form.meeting_with} onChange={(e) => setForm({ ...form, meeting_with: e.target.value })} placeholder="Name / contact" className="mt-1.5 w-full rounded-lg border border-slate-300 px-3 py-2.5" /></label>
+              <label className="text-sm font-medium text-slate-700">Contact number<div className="mt-1.5 flex gap-2"><select aria-label="Contact country code" value={phoneCountryCode} onChange={(event) => setPhoneCountryCode(event.target.value)} className="max-w-[9.5rem] rounded-lg border border-slate-300 bg-white px-2 py-2.5 text-sm">{phoneCountries.map((country) => <option key={country.region} value={country.dial}>{country.label} ({country.dial})</option>)}</select><input type="tel" maxLength={50} value={form.meeting_contact} onChange={(e) => setForm({ ...form, meeting_contact: e.target.value })} placeholder="Phone number" className="min-w-0 flex-1 rounded-lg border border-slate-300 px-3 py-2.5" /></div><span className="mt-1 block text-xs font-normal text-slate-500">Country code selected from your browser region; you can change it.</span></label>
               <label className="text-sm font-medium text-slate-700">Meeting date<input required type="date" min={new Date().toISOString().slice(0, 10)} value={form.date} onChange={(e) => setForm({ ...form, date: e.target.value })} className="mt-1.5 w-full rounded-lg border border-slate-300 px-3 py-2.5" /></label>
               <label className="text-sm font-medium text-slate-700">Start time<input required type="time" value={form.start} onChange={(e) => setForm({ ...form, start: e.target.value })} className="mt-1.5 w-full rounded-lg border border-slate-300 px-3 py-2.5" /></label>
               <label className="text-sm font-medium text-slate-700">End time<input required type="time" min={form.start || undefined} value={form.end} onChange={(e) => setForm({ ...form, end: e.target.value })} className="mt-1.5 w-full rounded-lg border border-slate-300 px-3 py-2.5" /></label>
@@ -363,7 +404,7 @@ export default function ClientVisitPlanPage() {
                 <div className="mb-4"><p className="text-xs font-bold uppercase tracking-[0.16em] text-indigo-600">Selected date</p><h3 className="mt-1 text-lg font-bold text-slate-900">{new Date(`${selectedDate}T00:00:00`).toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</h3></div>
                 {selectedDayVisits.length === 0 ? <div className="rounded-xl border border-dashed border-slate-300 bg-white p-5 text-center text-sm text-slate-500">No visits scheduled for this date.</div> : <div className="max-h-[28rem] space-y-3 overflow-y-auto pr-1">{selectedDayVisits.map((visit) => <article key={visit.id} className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
                   <div className="flex items-start justify-between gap-2"><div><h4 className="font-bold text-slate-900">{visit.customer_company}</h4><p className="mt-1 text-xs text-slate-500">{visit.start_time.slice(0, 5)}–{visit.end_time.slice(0, 5)} · {visit.meeting_with}</p></div><span className={`shrink-0 rounded-full px-2 py-1 text-[10px] font-bold ${visit.status === 'APPROVED' ? 'bg-emerald-50 text-emerald-700' : visit.status === 'REJECTED' ? 'bg-rose-50 text-rose-700' : 'bg-amber-50 text-amber-700'}`}>{visit.status}</span></div>
-                  <details className="mt-3 border-t border-slate-100 pt-3"><summary className="cursor-pointer text-xs font-semibold text-indigo-700">Full meeting details</summary><div className="mt-2 space-y-1.5 text-xs text-slate-600"><p><strong>Address:</strong> {visit.customer_address}</p><p><strong>Meeting with:</strong> {visit.meeting_with}</p><p><strong>Owner:</strong> {visit.owner_name}</p><p><strong>Attendees:</strong> {visit.attendee_details.map((person) => person.full_name).join(', ') || 'None'}</p><a className="block break-words text-indigo-700 hover:underline" target="_blank" rel="noreferrer" href={visit.customer_location.startsWith('http') ? visit.customer_location : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(visit.customer_location)}`}>Google Maps: {visit.customer_location}</a><p><strong>Agenda:</strong> {visit.agenda || '—'}</p><p><strong>Additional details:</strong> {visit.notes || '—'}</p>{visit.approver_name && <p><strong>Reviewed by:</strong> {visit.approver_name}</p>}{visit.approval_notes && <p><strong>Approval notes:</strong> {visit.approval_notes}</p>}</div></details>
+                  <details className="mt-3 border-t border-slate-100 pt-3"><summary className="cursor-pointer text-xs font-semibold text-indigo-700">Full meeting details</summary><div className="mt-2 space-y-1.5 text-xs text-slate-600"><p><strong>Address:</strong> {visit.customer_address}</p><p><strong>Meeting with:</strong> {visit.meeting_with}</p>{visit.meeting_contact && <p><strong>Contact number:</strong> {visit.meeting_contact}</p>}<p><strong>Owner:</strong> {visit.owner_name}</p><p><strong>Attendees:</strong> {visit.attendee_details.map((person) => person.full_name).join(', ') || 'None'}</p><a className="block break-words text-indigo-700 hover:underline" target="_blank" rel="noreferrer" href={visit.customer_location.startsWith('http') ? visit.customer_location : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(visit.customer_location)}`}>Google Maps: {visit.customer_location}</a><p><strong>Agenda:</strong> {visit.agenda || '—'}</p><p><strong>Additional details:</strong> {visit.notes || '—'}</p>{visit.approver_name && <p><strong>Reviewed by:</strong> {visit.approver_name}</p>}{visit.approval_notes && <p><strong>Approval notes:</strong> {visit.approval_notes}</p>}</div></details>
                 </article>)}</div>}
               </aside>
             </div>
@@ -391,10 +432,11 @@ export default function ClientVisitPlanPage() {
                   <div className="mt-3 space-y-2 text-sm text-slate-600">
                     <p><strong>Company address:</strong> {visit.customer_address}</p>
                     <a target="_blank" rel="noreferrer" href={visit.customer_location.startsWith('http') ? visit.customer_location : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(visit.customer_location)}`} className="flex items-start gap-2 text-indigo-700 hover:underline"><MapPin className="mt-0.5 h-4 w-4 shrink-0" />{visit.customer_location}<ExternalLink className="h-3.5 w-3.5 shrink-0" /></a>
-                    <p><strong>Meeting with:</strong> {visit.meeting_with}</p>
+                    <p><strong>Meeting with:</strong> {visit.meeting_with}</p>{visit.meeting_contact && <p><strong>Contact number:</strong> {visit.meeting_contact}</p>}
                     <p><strong>Attendees:</strong> {visit.attendee_details.length ? visit.attendee_details.map((a) => `${a.full_name} (${a.employee_id})`).join(', ') : 'No additional attendees'}</p>
                     <p><strong>Agenda:</strong> {visit.agenda || '—'}</p><p><strong>Additional details:</strong> {visit.notes || '—'}</p>
                     {visit.checked_out_at && <div className="mt-3 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-950"><p><strong>Meeting outcome:</strong> {visit.meeting_outcome === 'INTERESTED' ? 'Interested' : 'Not interested'}</p><p className="mt-1"><strong>Meeting notes:</strong> {visit.meeting_notes}</p><p className="mt-1 text-xs text-emerald-800">Submitted by {visit.checked_out_by_name || 'visit participant'}{` · ${new Date(visit.checked_out_at).toLocaleString()}`}</p></div>}
+                    {visit.checked_out_at && <div className={`mt-3 rounded-xl border p-3 text-sm ${visit.salespie_sync_status === 'SYNCED' ? 'border-emerald-200 bg-emerald-50 text-emerald-900' : visit.salespie_sync_status === 'FAILED' ? 'border-rose-200 bg-rose-50 text-rose-900' : 'border-amber-200 bg-amber-50 text-amber-900'}`}><p className="font-semibold">SalesPie: {visit.salespie_sync_status || 'Pending'}</p>{visit.salespie_sync_status === 'SYNCED' ? <p className="mt-1 text-xs">{visit.meeting_outcome === 'INTERESTED' ? `Account #${visit.salespie_account_id} · Opportunity #${visit.salespie_opportunity_id}` : `PIC contact #${visit.salespie_contact_id}`}{visit.salespie_synced_at ? ` · ${new Date(visit.salespie_synced_at).toLocaleString()}` : ''}</p> : <><p className="mt-1 text-xs">{visit.salespie_sync_error || (visit.meeting_outcome === 'INTERESTED' ? 'Account and Rank E opportunity are being sent to SalesPie.' : 'PIC contact is being sent to SalesPie.')}</p>{visit.salespie_sync_status === 'FAILED' && (visit.owner === user?.employee?.id || visit.attendees.includes(user?.employee?.id || '') || canViewLocations) && <button type="button" disabled={salesPieRetryId === visit.id} onClick={() => void retrySalesPieSync(visit)} className="mt-2 inline-flex items-center gap-1.5 rounded-lg border border-current px-3 py-1.5 text-xs font-semibold disabled:opacity-50">{salesPieRetryId === visit.id && <Loader2 className="h-3.5 w-3.5 animate-spin" />}Retry SalesPie sync</button>}</>}</div>}
                     {visit.approver_name && <p><strong>Reviewed by:</strong> {visit.approver_name}{visit.approved_at ? ` · ${new Date(visit.approved_at).toLocaleString()}` : ''}</p>}
                     {visit.approval_notes && <p><strong>Approval notes:</strong> {visit.approval_notes}</p>}
                   </div>
