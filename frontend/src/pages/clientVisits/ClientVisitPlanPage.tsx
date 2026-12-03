@@ -1,11 +1,13 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
-import { Activity, CalendarDays, Check, CheckCircle2, ChevronLeft, ChevronRight, ExternalLink, Loader2, MapPin, Plus, Search, X, XCircle, LocateFixed, UserCheck, Play, Save } from 'lucide-react';
+import { Activity, AlertTriangle, CalendarDays, Check, CheckCircle2, ChevronLeft, ChevronRight, ExternalLink, Loader2, Map as MapIcon, MapPin, Navigation, Plus, Search, X, XCircle, LocateFixed, UserCheck, Play, Save } from 'lucide-react';
 import toast from 'react-hot-toast';
 import Sidebar from '../../components/Sidebar';
 import Topbar from '../../components/Topbar';
 import { clientVisitsApi, type ClientVisit, type ClientVisitEmployee, type ClientVisitLocationStatus, type SalesActivityDashboard, type SalesActivityEmployeeDashboard } from '../../api/clientVisits';
 import { useAuth } from '../../context/AuthContext';
 import { MeetingOutcomePanel, NotesBadge } from './MeetingOutcome';
+import VisitMap, { type VisitMapPerson } from './VisitMap';
+import { MISMATCH_METERS, formatDateTime, formatDistance } from './geoFormat';
 
 const initialForm = { company: '', address: '', location: '', meeting_with: '', meeting_contact: '', date: '', start: '', end: '', agenda: '', notes: '', attendees: [] as string[] };
 const weekdayLabels = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
@@ -129,6 +131,7 @@ export default function ClientVisitPlanPage() {
   const [locationVisit, setLocationVisit] = useState<ClientVisit | null>(null);
   const [locationData, setLocationData] = useState<ClientVisitLocationStatus | null>(null);
   const [locationLoading, setLocationLoading] = useState(false);
+  const [focusedEmployeeId, setFocusedEmployeeId] = useState<string | null>(null);
   const [calendarMonth, setCalendarMonth] = useState(() => {
     const today = new Date();
     return new Date(today.getFullYear(), today.getMonth(), 1);
@@ -168,6 +171,36 @@ export default function ClientVisitPlanPage() {
       .filter((employee) => !query || `${employee.full_name} ${employee.employee_id}`.toLocaleLowerCase().includes(query));
   }, [attendeeSearch, employees, user?.employee?.id]);
   const selectedAttendees = employees.filter((employee) => form.attendees.includes(employee.id));
+
+  const mapClient = useMemo(() => {
+    if (!locationVisit || !locationData || locationData.company.latitude == null || locationData.company.longitude == null) {
+      return null;
+    }
+    return {
+      latitude: locationData.company.latitude,
+      longitude: locationData.company.longitude,
+      label: locationVisit.customer_company,
+    };
+  }, [locationVisit, locationData]);
+
+  const mapPeople = useMemo<VisitMapPerson[]>(() => {
+    if (!locationData) return [];
+    return locationData.employees.map((item) => ({
+      id: item.employee_id,
+      name: item.name,
+      latitude: item.latitude,
+      longitude: item.longitude,
+      accuracy: item.accuracy_meters,
+      distance: item.distance_meters,
+      inside: item.is_within_geofence,
+      checkedInAt: item.checked_in_at,
+    }));
+  }, [locationData]);
+
+  const mismatchCount = useMemo(
+    () => (locationData ? locationData.employees.filter((item) => item.distance_meters > MISMATCH_METERS).length : 0),
+    [locationData]
+  );
 
   const toggleAttendee = (employeeId: string) => {
     setForm((current) => ({
@@ -257,10 +290,15 @@ export default function ClientVisitPlanPage() {
   };
 
   const openLocations = async (visit: ClientVisit) => {
-    setLocationVisit(visit); setLocationData(null); setLocationLoading(true);
+    setLocationVisit(visit); setLocationData(null); setLocationLoading(true); setFocusedEmployeeId(null);
     try { setLocationData(await clientVisitsApi.locations(visit.id)); }
     catch (error: any) { toast.error(error?.response?.data?.detail || 'Could not load employee locations'); setLocationVisit(null); }
     finally { setLocationLoading(false); }
+  };
+
+  const closeLocations = () => {
+    setLocationVisit(null);
+    setFocusedEmployeeId(null);
   };
 
   const startMeeting = async (visit: ClientVisit) => {
@@ -436,16 +474,49 @@ export default function ClientVisitPlanPage() {
           </section>
         </div>}
         {locationVisit && <div className="fixed inset-0 z-[75] flex items-center justify-center p-3 sm:p-6" role="presentation">
-          <button type="button" aria-label="Close employee locations" className="absolute inset-0 bg-slate-950/60 backdrop-blur-sm" onClick={() => setLocationVisit(null)} />
-          <section role="dialog" aria-modal="true" aria-labelledby="visit-location-title" className="client-visit-plan-enter relative max-h-[90vh] w-full max-w-3xl overflow-y-auto rounded-3xl bg-white shadow-2xl">
-            <header className="flex items-center justify-between gap-4 bg-gradient-to-r from-indigo-950 via-indigo-800 to-violet-700 px-5 py-5 text-white sm:px-7"><div><p className="text-xs font-bold uppercase tracking-[0.16em] text-indigo-200">Attendance geofence</p><h2 id="visit-location-title" className="mt-1 text-xl font-bold">{locationVisit.customer_company} · Employee locations</h2></div><button type="button" onClick={() => setLocationVisit(null)} aria-label="Close employee locations" className="rounded-xl p-2 hover:bg-white/10"><X className="h-5 w-5" /></button></header>
+          <button type="button" aria-label="Close employee locations" className="absolute inset-0 bg-slate-950/60 backdrop-blur-sm" onClick={closeLocations} />
+          <section role="dialog" aria-modal="true" aria-labelledby="visit-location-title" className="client-visit-plan-enter relative max-h-[90vh] w-full max-w-4xl overflow-y-auto rounded-3xl bg-white shadow-2xl">
+            <header className="flex items-center justify-between gap-4 bg-gradient-to-r from-indigo-950 via-indigo-800 to-violet-700 px-5 py-5 text-white sm:px-7"><div><p className="text-xs font-bold uppercase tracking-[0.16em] text-indigo-200">Attendance geofence</p><h2 id="visit-location-title" className="mt-1 text-xl font-bold">{locationVisit.customer_company} · Visit map</h2></div><button type="button" onClick={closeLocations} aria-label="Close employee locations" className="rounded-xl p-2 hover:bg-white/10"><X className="h-5 w-5" /></button></header>
             <div className="space-y-4 p-4 sm:p-6">
               {locationLoading || !locationData ? <div className="flex min-h-32 items-center justify-center"><Loader2 className="h-7 w-7 animate-spin text-indigo-600" /></div> : <>
-                <p className="text-sm text-slate-600">Geofence radius: <strong>{locationData.radius_meters} m</strong>. Employees are marked reached when their device reports a check-in inside this radius.</p>
+                {mismatchCount > 0 && (
+                  <div className="flex items-start gap-2.5 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800">
+                    <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-rose-600" />
+                    <p><strong>Location mismatch.</strong> {mismatchCount} check-in(s) are over 50 km from the client pin. The client pin or the device location is likely wrong — use <strong>Set client pin</strong> to correct it.</p>
+                  </div>
+                )}
+                {!mapClient ? (
+                  <div className="rounded-2xl border border-dashed border-slate-300 bg-slate-50 p-6 text-center text-sm text-slate-500">
+                    Client location could not be resolved. Use <strong>Set client pin</strong> on the visit card.
+                  </div>
+                ) : (
+                  <>
+                    <VisitMap height={360} client={mapClient} radius={locationData.radius_meters} people={mapPeople} focusId={focusedEmployeeId} />
+                    <p className="text-sm text-slate-600">Geofence radius: <strong>{formatDistance(locationData.radius_meters)}</strong>. Employees are marked reached when their device reports a check-in inside this radius.</p>
+                  </>
+                )}
                 {locationData.expected_employees.map((person) => {
                   const entry = locationData.employees.find((item) => item.employee_id === person.employee_id);
-                  return <article key={person.employee_id} className="rounded-2xl border border-slate-200 p-4"><div className="flex flex-wrap items-center justify-between gap-3"><div className="flex items-center gap-3"><span className={`flex h-10 w-10 items-center justify-center rounded-full ${entry?.is_within_geofence ? 'bg-emerald-100 text-emerald-700' : entry ? 'bg-amber-100 text-amber-700' : 'bg-slate-100 text-slate-500'}`}><UserCheck className="h-5 w-5" /></span><div><h3 className="font-semibold text-slate-900">{person.name}</h3><p className="text-sm text-slate-500">{entry ? `${entry.distance_meters} m from client · ±${entry.accuracy_meters} m accuracy` : 'Not checked in'}</p></div></div><span className={`rounded-full px-3 py-1 text-xs font-bold ${entry?.is_within_geofence ? 'bg-emerald-50 text-emerald-700' : entry ? 'bg-amber-50 text-amber-700' : 'bg-slate-100 text-slate-600'}`}>{entry?.is_within_geofence ? 'Reached' : entry ? 'Outside geofence' : 'Awaiting check-in'}</span></div>
-                    {entry && <div className="mt-3 flex flex-wrap gap-2 text-xs"><a target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 rounded-lg border border-rose-200 px-3 py-2 text-rose-700 hover:bg-rose-50" href={`https://www.google.com/maps/search/?api=1&query=${locationData.company.latitude},${locationData.company.longitude}`}><MapPin className="h-3.5 w-3.5" />Client pin</a><a target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 rounded-lg border border-emerald-200 px-3 py-2 text-emerald-700 hover:bg-emerald-50" href={`https://www.google.com/maps/search/?api=1&query=${entry.latitude},${entry.longitude}`}><LocateFixed className="h-3.5 w-3.5" />Employee pin</a><span className="self-center text-slate-500">Checked in {new Date(entry.checked_in_at).toLocaleString()}</span></div>}
+                  const isMismatch = Boolean(entry && entry.distance_meters > MISMATCH_METERS);
+                  const isFocused = Boolean(entry && focusedEmployeeId === person.employee_id);
+                  const focusPerson = () => {
+                    if (entry) setFocusedEmployeeId(person.employee_id);
+                  };
+                  return <article
+                    key={person.employee_id}
+                    role={entry ? 'button' : undefined}
+                    tabIndex={entry ? 0 : undefined}
+                    onClick={entry ? focusPerson : undefined}
+                    onKeyDown={entry ? (event) => {
+                      if (event.key === 'Enter' || event.key === ' ') {
+                        event.preventDefault();
+                        focusPerson();
+                      }
+                    } : undefined}
+                    className={`rounded-2xl border border-slate-200 p-4 transition ${entry ? 'cursor-pointer hover:border-indigo-300' : ''} ${isFocused ? 'ring-2 ring-indigo-400' : ''}`}
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-3"><div className="flex items-center gap-3"><span className={`flex h-10 w-10 items-center justify-center rounded-full ${isMismatch ? 'bg-rose-100 text-rose-700' : entry?.is_within_geofence ? 'bg-emerald-100 text-emerald-700' : entry ? 'bg-amber-100 text-amber-700' : 'bg-slate-100 text-slate-500'}`}><UserCheck className="h-5 w-5" /></span><div><h3 className="font-semibold text-slate-900">{person.name}</h3><p className="text-sm text-slate-500">{entry ? `${formatDistance(entry.distance_meters)} from client · ±${entry.accuracy_meters} m accuracy` : 'Not checked in'}</p></div></div><span className={`rounded-full px-3 py-1 text-xs font-bold ${isMismatch ? 'bg-rose-50 text-rose-700' : entry?.is_within_geofence ? 'bg-emerald-50 text-emerald-700' : entry ? 'bg-amber-50 text-amber-700' : 'bg-slate-100 text-slate-600'}`}>{isMismatch ? 'Location mismatch' : entry?.is_within_geofence ? 'Reached' : entry ? 'Outside geofence' : 'Awaiting check-in'}</span></div>
+                    {entry && <div className="mt-3 flex flex-wrap gap-2 text-xs">{locationData.company.latitude != null && locationData.company.longitude != null && <a target="_blank" rel="noreferrer" onClick={(event) => event.stopPropagation()} className="inline-flex items-center gap-1 rounded-lg border border-indigo-200 px-3 py-2 text-indigo-700 hover:bg-indigo-50" href={`https://www.google.com/maps/dir/?api=1&origin=${entry.latitude},${entry.longitude}&destination=${locationData.company.latitude},${locationData.company.longitude}`}><Navigation className="h-3.5 w-3.5" />Open in Google Maps</a>}<span className="self-center text-slate-500">Checked in {formatDateTime(entry.checked_in_at)}</span></div>}
                   </article>;
                 })}
               </>}
@@ -552,19 +623,19 @@ export default function ClientVisitPlanPage() {
             {loading ? <div className="flex items-center gap-2 py-10 text-slate-500"><Loader2 className="h-5 w-5 animate-spin" /> Loading schedule…</div> : visits.length === 0 ? <p className="py-10 text-center text-sm text-slate-500">No client visits scheduled yet.</p> : <div className="space-y-3">{visits.map((visit) => (
               <article key={visit.id} className="client-visit-plan-card w-full rounded-2xl border border-slate-200 p-5 shadow-sm transition-shadow duration-200 hover:shadow-md">
                 <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div><h3 className="font-semibold text-slate-900">{visit.customer_company}</h3><p className="mt-1 text-sm text-slate-500">{visit.meeting_with}</p></div>
+                  <div><h3 className="font-semibold text-slate-900">{visit.customer_company}</h3><p className="mt-1 text-sm text-slate-500">with {visit.meeting_with}</p></div>
                   <div className="flex flex-wrap items-center gap-2"><span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${visit.status === 'APPROVED' ? 'bg-emerald-50 text-emerald-700' : visit.status === 'REJECTED' ? 'bg-rose-50 text-rose-700' : 'bg-amber-50 text-amber-700'}`}>{visit.status}</span>
                     <NotesBadge visit={visit} />
                     {visit.status === 'APPROVED' && visit.meeting_date === localDateKey(new Date()) && (visit.owner === user?.employee?.id || visit.attendees.includes(user?.employee?.id || '')) && <button type="button" disabled={checkInId === visit.id} onClick={() => checkIn(visit)} className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-2 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-60">{checkInId === visit.id ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <LocateFixed className="h-3.5 w-3.5" />}Check in</button>}
                     {visit.status === 'APPROVED' && visit.current_employee_checked_in && !visit.meeting_started_at && !visit.checked_out_at && <button type="button" disabled={startingMeetingId === visit.id} onClick={() => void startMeeting(visit)} className="inline-flex items-center gap-1.5 rounded-lg bg-violet-700 px-3 py-2 text-xs font-semibold text-white hover:bg-violet-800 disabled:opacity-60">{startingMeetingId === visit.id ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Play className="h-3.5 w-3.5" />}Start meeting</button>}
                     {visit.status === 'APPROVED' && visit.meeting_started_at && !visit.checked_out_at && (visit.owner === user?.employee?.id || visit.attendees.includes(user?.employee?.id || '')) && <button type="button" onClick={() => { setCheckoutVisit(visit); setCheckoutOutcome('INTERESTED'); setCheckoutNotes(''); }} className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-700 px-3 py-2 text-xs font-semibold text-white hover:bg-indigo-800"><Check className="h-3.5 w-3.5" />Check out</button>}
                     {visit.checked_out_at && <span className="inline-flex items-center gap-1 rounded-lg bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-700"><CheckCircle2 className="h-3.5 w-3.5" />Meeting completed</span>}
-                    {(visit.owner === user?.employee?.id || canViewLocations) && <button type="button" onClick={() => void updateVisitLocation(visit)} className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"><MapPin className="h-3.5 w-3.5" />Update pin</button>}
-                    {canViewLocations && <button type="button" onClick={() => void openLocations(visit)} className="inline-flex items-center gap-1.5 rounded-lg border border-indigo-200 px-3 py-2 text-xs font-semibold text-indigo-700 hover:bg-indigo-50"><MapPin className="h-3.5 w-3.5" />Location</button>}
+                    {(visit.owner === user?.employee?.id || canViewLocations) && <button type="button" onClick={() => void updateVisitLocation(visit)} className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"><MapPin className="h-3.5 w-3.5" />Set client pin</button>}
+                    {canViewLocations && <button type="button" onClick={() => void openLocations(visit)} className="inline-flex items-center gap-1.5 rounded-lg border border-indigo-200 px-3 py-2 text-xs font-semibold text-indigo-700 hover:bg-indigo-50"><MapIcon className="h-3.5 w-3.5" />View on map</button>}
                   </div>
                 </div>
                 <p className="mt-3 text-sm text-slate-600">{visit.meeting_date} · Planned {visit.start_time.slice(0, 5)}–{visit.end_time.slice(0, 5)} · Owner: {visit.owner_name}</p>
-                {(visit.meeting_started_at || visit.checked_out_at) && <p className="mt-1 text-xs text-slate-500">{visit.meeting_started_at && <>Meeting started {new Date(visit.meeting_started_at).toLocaleString()}{visit.meeting_started_by_name ? ` by ${visit.meeting_started_by_name}` : ''}</>}{visit.meeting_started_at && visit.checked_out_at && ' · '}{visit.checked_out_at && <>Ended {new Date(visit.checked_out_at).toLocaleString()}</>}</p>}
+                {(visit.meeting_started_at || visit.checked_out_at) && <p className="mt-1 text-xs text-slate-500">{visit.meeting_started_at && <>Meeting started {formatDateTime(visit.meeting_started_at)}{visit.meeting_started_by_name ? ` by ${visit.meeting_started_by_name}` : ''}</>}{visit.meeting_started_at && visit.checked_out_at && ' · '}{visit.checked_out_at && <>Ended {formatDateTime(visit.checked_out_at)}</>}</p>}
                 <details className="mt-3 border-t border-slate-100 pt-3">
                   <summary className="cursor-pointer text-sm font-semibold text-indigo-700">View visit details</summary>
                   <div className="mt-3 space-y-2 text-sm text-slate-600">
@@ -573,9 +644,9 @@ export default function ClientVisitPlanPage() {
                     <p><strong>Meeting with:</strong> {visit.meeting_with}</p>{visit.meeting_contact && <p><strong>Contact number:</strong> {visit.meeting_contact}</p>}
                     <p><strong>Attendees:</strong> {visit.attendee_details.length ? visit.attendee_details.map((a) => `${a.full_name} (${a.employee_id})`).join(', ') : 'No additional attendees'}</p>
                     <p><strong>Agenda:</strong> {visit.agenda || '—'}</p><p><strong>Additional details:</strong> {visit.notes || '—'}</p>
-                    {visit.checked_out_at && <div className="mt-3 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-950"><p><strong>Meeting outcome:</strong> {visit.meeting_outcome === 'INTERESTED' ? 'Interested' : 'Not interested'}</p><p className="mt-1"><strong>Meeting notes:</strong> {visit.meeting_notes}</p><p className="mt-1 text-xs text-emerald-800">Submitted by {visit.checked_out_by_name || 'visit participant'}{` · ${new Date(visit.checked_out_at).toLocaleString()}`}</p></div>}
-                    {visit.checked_out_at && <div className={`mt-3 rounded-xl border p-3 text-sm ${visit.salespie_sync_status === 'SYNCED' ? 'border-emerald-200 bg-emerald-50 text-emerald-900' : visit.salespie_sync_status === 'FAILED' ? 'border-rose-200 bg-rose-50 text-rose-900' : 'border-amber-200 bg-amber-50 text-amber-900'}`}><p className="font-semibold">SalesPie: {visit.salespie_sync_status || 'Pending'}</p>{visit.salespie_sync_status === 'SYNCED' ? <p className="mt-1 text-xs">{visit.meeting_outcome === 'INTERESTED' ? `Account #${visit.salespie_account_id} · Opportunity #${visit.salespie_opportunity_id}` : `PIC contact #${visit.salespie_contact_id}`}{visit.salespie_synced_at ? ` · ${new Date(visit.salespie_synced_at).toLocaleString()}` : ''}</p> : <><p className="mt-1 text-xs">{visit.salespie_sync_error || (visit.meeting_outcome === 'INTERESTED' ? 'Account and Rank E opportunity are being sent to SalesPie.' : 'PIC contact is being sent to SalesPie.')}</p>{visit.salespie_sync_status === 'FAILED' && (visit.owner === user?.employee?.id || visit.attendees.includes(user?.employee?.id || '') || canViewLocations) && <button type="button" disabled={salesPieRetryId === visit.id} onClick={() => void retrySalesPieSync(visit)} className="mt-2 inline-flex items-center gap-1.5 rounded-lg border border-current px-3 py-1.5 text-xs font-semibold disabled:opacity-50">{salesPieRetryId === visit.id && <Loader2 className="h-3.5 w-3.5 animate-spin" />}Retry SalesPie sync</button>}</>}</div>}
-                    {visit.approver_name && <p><strong>Reviewed by:</strong> {visit.approver_name}{visit.approved_at ? ` · ${new Date(visit.approved_at).toLocaleString()}` : ''}</p>}
+                    {visit.checked_out_at && <div className="mt-3 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-950"><p><strong>Meeting outcome:</strong> {visit.meeting_outcome === 'INTERESTED' ? 'Interested' : 'Not interested'}</p><p className="mt-1"><strong>Meeting notes:</strong> {visit.meeting_notes}</p><p className="mt-1 text-xs text-emerald-800">Submitted by {visit.checked_out_by_name || 'visit participant'}{` · ${formatDateTime(visit.checked_out_at)}`}</p></div>}
+                    {visit.checked_out_at && <div className={`mt-3 rounded-xl border p-3 text-sm ${visit.salespie_sync_status === 'SYNCED' ? 'border-emerald-200 bg-emerald-50 text-emerald-900' : visit.salespie_sync_status === 'FAILED' ? 'border-rose-200 bg-rose-50 text-rose-900' : 'border-amber-200 bg-amber-50 text-amber-900'}`}><p className="font-semibold">SalesPie: {visit.salespie_sync_status || 'Pending'}</p>{visit.salespie_sync_status === 'SYNCED' ? <p className="mt-1 text-xs">{visit.meeting_outcome === 'INTERESTED' ? `Account #${visit.salespie_account_id} · Opportunity #${visit.salespie_opportunity_id}` : `PIC contact #${visit.salespie_contact_id}`}{visit.salespie_synced_at ? ` · ${formatDateTime(visit.salespie_synced_at)}` : ''}</p> : <><p className="mt-1 text-xs">{visit.salespie_sync_error || (visit.meeting_outcome === 'INTERESTED' ? 'Account and Rank E opportunity are being sent to SalesPie.' : 'PIC contact is being sent to SalesPie.')}</p>{visit.salespie_sync_status === 'FAILED' && (visit.owner === user?.employee?.id || visit.attendees.includes(user?.employee?.id || '') || canViewLocations) && <button type="button" disabled={salesPieRetryId === visit.id} onClick={() => void retrySalesPieSync(visit)} className="mt-2 inline-flex items-center gap-1.5 rounded-lg border border-current px-3 py-1.5 text-xs font-semibold disabled:opacity-50">{salesPieRetryId === visit.id && <Loader2 className="h-3.5 w-3.5 animate-spin" />}Retry SalesPie sync</button>}</>}</div>}
+                    {visit.approver_name && <p><strong>Reviewed by:</strong> {visit.approver_name}{visit.approved_at ? ` · ${formatDateTime(visit.approved_at)}` : ''}</p>}
                     {visit.approval_notes && <p><strong>Approval notes:</strong> {visit.approval_notes}</p>}
                     <MeetingOutcomePanel visit={visit} />
                   </div>
