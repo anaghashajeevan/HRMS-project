@@ -1,14 +1,20 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
-import { CalendarDays, Check, CheckCircle2, ChevronLeft, ChevronRight, ExternalLink, Loader2, MapPin, Plus, Search, X, XCircle, LocateFixed, UserCheck, Play } from 'lucide-react';
+import { Activity, CalendarDays, Check, CheckCircle2, ChevronLeft, ChevronRight, ExternalLink, Loader2, MapPin, Plus, Search, X, XCircle, LocateFixed, UserCheck, Play, Save } from 'lucide-react';
 import toast from 'react-hot-toast';
 import Sidebar from '../../components/Sidebar';
 import Topbar from '../../components/Topbar';
-import { clientVisitsApi, type ClientVisit, type ClientVisitEmployee, type ClientVisitLocationStatus } from '../../api/clientVisits';
+import { clientVisitsApi, type ClientVisit, type ClientVisitEmployee, type ClientVisitLocationStatus, type SalesActivityDashboard, type SalesActivityEmployeeDashboard } from '../../api/clientVisits';
 import { useAuth } from '../../context/AuthContext';
 import { MeetingOutcomePanel, NotesBadge } from './MeetingOutcome';
 
 const initialForm = { company: '', address: '', location: '', meeting_with: '', meeting_contact: '', date: '', start: '', end: '', agenda: '', notes: '', attendees: [] as string[] };
 const weekdayLabels = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+const salesActions = [
+  ['customer_visits', 'Customer visits'], ['decision_maker_meetings', 'Decision maker meetings'],
+  ['new_decision_maker_contact', 'New decision maker contact'], ['telecalling', 'Telecalling'],
+  ['product_presentations', 'Product presentations'], ['qualified_leads', 'Qualified leads'],
+  ['demos_scheduled', 'Demos scheduled'], ['quotations', 'Quotations'], ['follow_ups', 'Follow ups'],
+] as const;
 const phoneCountries = [
   { region: 'IN', label: 'India', dial: '+91' }, { region: 'US', label: 'United States', dial: '+1' },
   { region: 'GB', label: 'United Kingdom', dial: '+44' }, { region: 'AE', label: 'United Arab Emirates', dial: '+971' },
@@ -34,10 +40,75 @@ function localDateKey(date: Date) {
   return `${year}-${month}-${day}`;
 }
 
+function SalesDailyTargetRow({ employee, row, onSaveTarget }: {
+  employee: SalesActivityEmployeeDashboard['employee'];
+  row: SalesActivityEmployeeDashboard['rows'][number];
+  onSaveTarget: (category: string, target: number, employeeId: string) => Promise<boolean>;
+}) {
+  const [targetValue, setTargetValue] = useState(String(row.target));
+  const [saving, setSaving] = useState(false);
+  useEffect(() => setTargetValue(String(row.target)), [row.target]);
+
+  const save = async () => {
+    const target = Number(targetValue);
+    if (!Number.isInteger(target) || target < 0) {
+      toast.error('Enter a whole number zero or greater');
+      return;
+    }
+    if (target === row.target) return;
+    setSaving(true);
+    try { await onSaveTarget(row.category, target, employee.id); }
+    finally { setSaving(false); }
+  };
+
+  return <tr className="border-t border-slate-100"><td className="px-4 py-3 font-medium text-slate-700">{row.label}</td><td className="px-4 py-3"><div className="flex items-center gap-2"><input aria-label={`${employee.name} ${row.label} target`} type="number" min="0" step="1" value={targetValue} onChange={(event) => setTargetValue(event.target.value)} className="w-24 rounded-lg border border-slate-300 px-2 py-1.5" /><button type="button" disabled={saving || Number(targetValue) === row.target} onClick={() => void save()} className="inline-flex items-center gap-1 rounded-lg bg-indigo-700 px-3 py-1.5 text-xs font-bold text-white hover:bg-indigo-800 disabled:cursor-not-allowed disabled:bg-slate-300"><Save className="h-3.5 w-3.5" />{saving ? 'Saving…' : 'Save'}</button></div></td><td className="px-4 py-3 font-bold text-indigo-800">{row.actual}</td></tr>;
+}
+
+function SalesHodDailyDashboard({ dashboard, onSaveTarget }: {
+  dashboard: Extract<SalesActivityDashboard, { view: 'hod' }>;
+  onSaveTarget: (category: string, target: number, employeeId: string) => Promise<boolean>;
+}) {
+  const [selectedEmployeeId, setSelectedEmployeeId] = useState('');
+  const selectedEmployee: SalesActivityEmployeeDashboard | undefined = dashboard.team.find((item) => item.employee.id === selectedEmployeeId) || dashboard.team[0];
+  const totals = dashboard.team.reduce((result, member) => ({
+    prospects: result.prospects + member.summary.new_prospects,
+    visits: result.visits + member.summary.unique_visits,
+    leads: result.leads + member.summary.dojo_leads,
+    targets: result.targets + member.rows.reduce((sum, row) => sum + row.target, 0),
+    actuals: result.actuals + member.rows.reduce((sum, row) => sum + row.actual, 0),
+  }), { prospects: 0, visits: 0, leads: 0, targets: 0, actuals: 0 });
+
+  return <div className="space-y-5">
+    <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
+      {[["New prospects", totals.prospects], ["Unique visits", totals.visits], ["Dojo leads", totals.leads], ["Daily targets", totals.targets], ["Actuals", totals.actuals]].map(([label, value]) => <div key={String(label)} className="rounded-2xl border border-indigo-100 bg-white p-4 shadow-sm"><p className="text-xs font-semibold uppercase tracking-wide text-slate-500">{label}</p><p className="mt-2 text-2xl font-bold text-indigo-950">{value}</p></div>)}
+    </div>
+    <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-100 p-4 sm:p-5">
+        <div><h3 className="font-bold text-slate-900">Employee daily performance</h3><p className="mt-1 text-sm text-slate-500">{dashboard.date} · {dashboard.team.length} Sales employees</p></div>
+        <label className="w-full text-sm font-semibold text-slate-700 sm:w-72">Select employee
+          <select value={selectedEmployee?.employee.id || ''} onChange={(event) => setSelectedEmployeeId(event.target.value)} className="mt-1.5 w-full rounded-xl border border-slate-300 bg-white p-3">
+            {dashboard.team.length === 0 && <option value="">No Sales employees found</option>}
+            {dashboard.team.map((member) => <option key={member.employee.id} value={member.employee.id}>{member.employee.name} · {member.employee.employee_id}</option>)}
+          </select>
+        </label>
+      </div>
+      {!selectedEmployee ? <p className="p-6 text-sm text-slate-500">No Sales employee data is available for today.</p> : <>
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 bg-slate-50 px-4 py-3"><div><h4 className="font-bold text-slate-900">{selectedEmployee.employee.name}</h4><p className="text-xs text-slate-500">{selectedEmployee.employee.employee_id} · {selectedEmployee.summary.unique_visits} visits · {selectedEmployee.activities.length} saved updates</p></div><p className="text-xs font-semibold text-indigo-700">Only daily targets can be edited here</p></div>
+        <div className="overflow-x-auto"><table className="w-full min-w-[520px] text-left text-sm"><thead className="bg-white text-xs uppercase text-slate-500"><tr><th className="px-4 py-3">Daily activity</th><th className="px-4 py-3">Target</th><th className="px-4 py-3">Actual</th></tr></thead><tbody>{selectedEmployee.rows.map((row) => <SalesDailyTargetRow key={row.category} employee={selectedEmployee.employee} row={row} onSaveTarget={onSaveTarget} />)}</tbody></table></div>
+        <div className="border-t border-slate-100 p-4 sm:p-5"><h4 className="mb-3 font-bold text-slate-900">Latest saved updates</h4>{selectedEmployee.activities.length === 0 ? <p className="rounded-xl border border-dashed border-slate-300 p-4 text-sm text-slate-500">No activity updates have been submitted today.</p> : <div className="space-y-3">{selectedEmployee.activities.map((item) => <article key={item.id} className="rounded-xl bg-slate-50 p-3 text-sm"><div className="flex flex-wrap justify-between gap-2"><strong>{item.customer_company} · {item.next_action}</strong><span className="text-xs text-slate-500">{item.due_date ? `Due ${item.due_date}` : new Date(item.created_at).toLocaleTimeString()}</span></div><p className="mt-1 text-slate-600">{item.business || 'Meeting follow-up'}{item.requirement ? ` · Requirement: ${item.requirement}` : ''}</p></article>)}</div>}</div>
+      </>}
+    </section>
+  </div>;
+}
+
 export default function ClientVisitPlanPage() {
   const { user } = useAuth();
   const [employees, setEmployees] = useState<ClientVisitEmployee[]>([]);
   const [visits, setVisits] = useState<ClientVisit[]>([]);
+  const [salesDashboardOpen, setSalesDashboardOpen] = useState(false);
+  const [salesDashboard, setSalesDashboard] = useState<SalesActivityDashboard | null>(null);
+  const [salesActivitySaving, setSalesActivitySaving] = useState(false);
+  const [salesActivityForm, setSalesActivityForm] = useState({ visit_id: '', business: '', requirement: '', action_category: 'customer_visits', next_action: 'Customer visits', due_date: '' });
   const [form, setForm] = useState(initialForm);
   const [phoneCountryCode, setPhoneCountryCode] = useState(() => browserPhoneCountry().dial);
   const [loading, setLoading] = useState(true);
@@ -67,8 +138,8 @@ export default function ClientVisitPlanPage() {
   const [attendeesOpen, setAttendeesOpen] = useState(false);
   const attendeePickerRef = useRef<HTMLDivElement>(null);
   const isSales = user?.employee?.department_name?.toLowerCase().includes('sales');
-  const canPlanVisits = Boolean(isSales || user?.role_codes?.some((role) => ['SYSTEM_ADMIN', 'HR_ADMIN'].includes(role.toUpperCase())));
-  const isSalesHod = Boolean(isSales && user?.role_codes?.some((role) => role.toUpperCase() === 'HOD'));
+  const isSalesHod = Boolean(user?.role_codes?.some((role) => role.toUpperCase() === 'HOD'));
+  const canPlanVisits = Boolean(isSales || isSalesHod || user?.role_codes?.some((role) => ['SYSTEM_ADMIN', 'HR_ADMIN'].includes(role.toUpperCase())));
   const isAdmin = Boolean(user?.role_codes?.some((role) => ['SYSTEM_ADMIN', 'HR_ADMIN'].includes(role.toUpperCase())));
   const canApproveVisits = isAdmin || isSalesHod;
   const canViewLocations = Boolean(isAdmin || isSalesHod);
@@ -121,6 +192,37 @@ export default function ClientVisitPlanPage() {
     finally { setApprovalLoading(false); }
   };
 
+  const openSalesDashboard = async () => {
+    setSalesDashboardOpen(true);
+    try { setSalesDashboard(await clientVisitsApi.salesActivity()); }
+    catch (error: any) { toast.error(error?.response?.data?.detail || 'Could not load sales activity'); }
+  };
+
+  const saveSalesActivity = async (event: FormEvent) => {
+    event.preventDefault();
+    if (!salesActivityForm.visit_id || !salesActivityForm.next_action.trim()) { toast.error('Choose a completed visit and enter the next action'); return; }
+    setSalesActivitySaving(true);
+    try {
+      await clientVisitsApi.saveSalesActivity({ ...salesActivityForm, visit_id: Number(salesActivityForm.visit_id) });
+      setSalesDashboard(await clientVisitsApi.salesActivity());
+      setSalesActivityForm((current) => ({ ...current, requirement: '', next_action: current.action_category ? salesActions.find(([key]) => key === current.action_category)?.[1] || current.next_action : current.next_action, due_date: '' }));
+      toast.success('Sales activity saved');
+    } catch (error: any) { toast.error(error?.response?.data?.detail || error?.response?.data?.visit_id || 'Could not save sales activity'); }
+    finally { setSalesActivitySaving(false); }
+  };
+
+  const saveSalesTarget = async (action_category: string, target: number, employee_id?: string) => {
+    try {
+      await clientVisitsApi.saveSalesActivity({ action_category, target, ...(employee_id ? { employee_id } : {}) });
+      setSalesDashboard(await clientVisitsApi.salesActivity());
+      toast.success('Daily target saved');
+      return true;
+    } catch (error: any) {
+      toast.error(error?.response?.data?.target || error?.response?.data?.detail || 'Could not save target');
+      return false;
+    }
+  };
+
   const decideApproval = async (visit: ClientVisit, action: 'approve' | 'reject') => {
     const notes = action === 'reject' ? window.prompt(`Reason for rejecting ${visit.customer_company}?`) : window.prompt(`Optional approval notes for ${visit.customer_company}:`);
     if (notes === null) return;
@@ -143,7 +245,9 @@ export default function ClientVisitPlanPage() {
       try {
         const result = await clientVisitsApi.checkIn(visit.id, { latitude: coords.latitude, longitude: coords.longitude, accuracy: coords.accuracy });
         await reload();
-        toast.success(result.is_within_geofence ? `Checked in — within ${result.radius_meters} m of the client` : `Checked in — ${result.distance_meters} m from the client`);
+        toast.success(result.is_within_geofence
+          ? `Checked in — within ${result.radius_meters} m of the client`
+          : `Outside geofence (${result.distance_meters} m). Client: ${result.client_latitude.toFixed(5)}, ${result.client_longitude.toFixed(5)}; GPS: ${result.employee_latitude.toFixed(5)}, ${result.employee_longitude.toFixed(5)}.`);
       } catch (error: any) { toast.error(error?.response?.data?.detail || 'Could not check in'); }
       finally { setCheckInId(null); }
     }, (error) => {
@@ -274,10 +378,40 @@ export default function ClientVisitPlanPage() {
             <div className="flex items-center gap-4"><span className="flex h-14 w-14 items-center justify-center rounded-2xl border border-white/15 bg-white/10 shadow-inner"><CalendarDays className="h-7 w-7 text-indigo-100" /></span><div><p className="text-xs font-bold uppercase tracking-[0.2em] text-indigo-200">Customer meetings</p><h1 className="mt-1 text-2xl font-bold tracking-tight md:text-3xl">Client Visit Plan</h1><p className="mt-1 text-sm text-indigo-100/80">Schedule a new customer visit and track its approval status.</p></div></div>
             <div className="flex flex-wrap items-center gap-2">
               {canApproveVisits && <button type="button" onClick={() => void openApprovals()} className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-white/20 bg-white/10 px-4 py-2.5 text-sm font-bold text-white transition hover:bg-white/20 focus:outline-none focus-visible:ring-2 focus-visible:ring-white"><CheckCircle2 className="h-4 w-4" />My Approvals</button>}
+              <button type="button" onClick={() => void openSalesDashboard()} className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-white/20 bg-white/10 px-4 py-2.5 text-sm font-bold text-white transition hover:bg-white/20 focus:outline-none focus-visible:ring-2 focus-visible:ring-white"><Activity className="h-4 w-4" />{isSalesHod || isAdmin ? 'Daily Targets' : 'Dashboard'}</button>
               <button type="button" onClick={() => setIsFormOpen((open) => !open)} className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-white px-4 py-2.5 text-sm font-bold text-indigo-800 shadow-sm transition hover:-translate-y-0.5 hover:bg-indigo-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-white"><Plus className="h-4 w-4" />{isFormOpen ? 'Close form' : 'New visit plan'}</button>
             </div>
           </div>
         </header>
+        {salesDashboardOpen && <div className="fixed inset-0 z-[75] flex items-center justify-center p-3 sm:p-6" role="presentation">
+          <button type="button" aria-label="Close sales activity dashboard" className="absolute inset-0 bg-slate-950/60 backdrop-blur-sm" onClick={() => setSalesDashboardOpen(false)} />
+          <section role="dialog" aria-modal="true" aria-labelledby="sales-activity-title" className="client-visit-plan-enter relative flex max-h-[92vh] w-full max-w-6xl flex-col overflow-hidden rounded-3xl bg-slate-50 shadow-2xl">
+            <header className="flex items-center justify-between gap-4 bg-gradient-to-r from-indigo-950 via-indigo-800 to-violet-700 px-5 py-5 text-white sm:px-7"><div><p className="text-xs font-bold uppercase tracking-[0.18em] text-indigo-200">Sales performance</p><h2 id="sales-activity-title" className="mt-1 text-xl font-bold sm:text-2xl">{salesDashboard?.view === 'hod' ? 'Daily Targets' : 'Sales Activity Dashboard'}</h2><p className="mt-1 text-sm text-indigo-100/80">{salesDashboard?.view === 'hod' ? 'Set daily targets and review each Sales employee’s submitted activity.' : 'Record follow-up actions from completed client meetings.'}</p></div><button type="button" aria-label="Close dashboard" onClick={() => setSalesDashboardOpen(false)} className="rounded-xl p-2 text-white/80 hover:bg-white/10"><X className="h-5 w-5" /></button></header>
+            <div className="flex-1 space-y-6 overflow-y-auto p-4 sm:p-6">
+              {!salesDashboard ? <div className="flex min-h-32 items-center justify-center"><Loader2 className="h-7 w-7 animate-spin text-indigo-600" /></div> : salesDashboard.view === 'hod' ? <SalesHodDailyDashboard dashboard={salesDashboard} onSaveTarget={saveSalesTarget} /> : <>
+                <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+                  {[["New prospects", salesDashboard.summary.new_prospects], ["Unique visits", salesDashboard.summary.unique_visits], ["Dojo leads", salesDashboard.summary.dojo_leads], ["Order value", salesDashboard.summary.order_value == null ? "Not tracked" : `₹${salesDashboard.summary.order_value.toLocaleString()}`]].map(([label, value]) => <div key={String(label)} className="rounded-2xl border border-indigo-100 bg-white p-4 shadow-sm"><p className="text-xs font-semibold uppercase tracking-wide text-slate-500">{label}</p><p className="mt-2 text-2xl font-bold text-indigo-950">{value}</p></div>)}
+                </div>
+                <form onSubmit={(event) => void saveSalesActivity(event)} className="space-y-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
+                  <h3 className="font-bold text-slate-900">Meeting follow-up</h3>
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <label className="text-sm font-semibold text-slate-700">Client name<select required value={salesActivityForm.visit_id} onChange={(event) => { const visit = (salesDashboard.visits || []).find((item) => item.id === Number(event.target.value)); setSalesActivityForm((current) => ({ ...current, visit_id: event.target.value, business: visit?.agenda || current.business })); }} className="mt-1.5 w-full rounded-xl border border-slate-300 bg-white p-3 font-normal"><option value="">Select a completed scheduled visit</option>{(salesDashboard.visits || []).map((visit) => <option key={visit.id} value={visit.id}>{visit.customer_company} · {visit.meeting_date}</option>)}</select></label>
+                    <label className="text-sm font-semibold text-slate-700">Business / meeting agenda<textarea value={salesActivityForm.business} onChange={(event) => setSalesActivityForm({ ...salesActivityForm, business: event.target.value })} rows={2} className="mt-1.5 w-full rounded-xl border border-slate-300 p-3 font-normal" placeholder="What was discussed?" /></label>
+                    <label className="text-sm font-semibold text-slate-700">Next requirement<textarea value={salesActivityForm.requirement} onChange={(event) => setSalesActivityForm({ ...salesActivityForm, requirement: event.target.value })} rows={2} className="mt-1.5 w-full rounded-xl border border-slate-300 p-3 font-normal" placeholder="Customer's next requirement" /></label>
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      <label className="text-sm font-semibold text-slate-700">Next action<select value={salesActivityForm.action_category || "other"} onChange={(event) => { const action = salesActions.find(([key]) => key === event.target.value); setSalesActivityForm({ ...salesActivityForm, action_category: action?.[0] || '', next_action: action?.[1] || '' }); }} className="mt-1.5 w-full rounded-xl border border-slate-300 bg-white p-3 font-normal">{salesActions.map(([key, label]) => <option key={key} value={key}>{label}</option>)}<option value="other">Other · type a new action</option></select>{!salesActivityForm.action_category && <input required value={salesActivityForm.next_action} onChange={(event) => setSalesActivityForm({ ...salesActivityForm, next_action: event.target.value })} className="mt-2 w-full rounded-xl border border-slate-300 p-3 font-normal" placeholder="Type next action" />}</label>
+                      <label className="text-sm font-semibold text-slate-700">Due date<input type="date" value={salesActivityForm.due_date} onChange={(event) => setSalesActivityForm({ ...salesActivityForm, due_date: event.target.value })} className="mt-1.5 w-full rounded-xl border border-slate-300 p-3 font-normal" /></label>
+                    </div>
+                  </div>
+                  <button type="submit" disabled={salesActivitySaving || !(salesDashboard.visits || []).length} className="inline-flex min-h-10 items-center gap-2 rounded-xl bg-indigo-700 px-4 py-2.5 text-sm font-bold text-white hover:bg-indigo-800 disabled:opacity-50">{salesActivitySaving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}Save activity</button>
+                  {!(salesDashboard.visits || []).length && <p className="text-xs text-amber-700">Approved, completed visits for you as owner or attendee will be available here.</p>}
+                </form>
+                <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm"><div className="border-b border-slate-100 px-4 py-3"><h3 className="font-bold text-slate-900">Targets and actuals</h3><p className="mt-1 text-xs text-slate-500">Daily targets are assigned by your Sales HOD or an Admin; actuals update when you save a matching action.</p></div><div className="overflow-x-auto"><table className="w-full min-w-[520px] text-left text-sm"><thead className="bg-slate-50 text-xs uppercase text-slate-500"><tr><th className="px-4 py-3">Activity</th><th className="px-4 py-3">Target</th><th className="px-4 py-3">Actual</th></tr></thead><tbody>{(salesDashboard.rows || []).map((row) => <tr key={row.category} className="border-t border-slate-100"><td className="px-4 py-3 font-medium text-slate-700">{row.label}</td><td className="px-4 py-3 font-medium text-slate-700">{row.target}</td><td className="px-4 py-3 font-bold text-indigo-800">{row.actual}</td></tr>)}</tbody></table></div></section>
+                {salesDashboard.activities.length > 0 && <section className="rounded-2xl border border-slate-200 bg-white p-4"><h3 className="mb-3 font-bold text-slate-900">Recent activity</h3><div className="space-y-3">{salesDashboard.activities.slice(0, 10).map((item) => <article key={item.id} className="border-t border-slate-100 pt-3 text-sm"><div className="flex flex-wrap justify-between gap-2"><strong>{item.customer_company}</strong><span className="text-slate-500">{item.due_date ? `Due ${item.due_date}` : new Date(item.created_at).toLocaleDateString()}</span></div><p className="text-slate-600">{item.business || 'Meeting follow-up'} · {item.next_action}</p>{item.requirement && <p className="text-xs text-slate-500">Requirement: {item.requirement}</p>}</article>)}</div></section>}
+              </>}
+            </div>
+          </section>
+        </div>}
         {isApprovalsOpen && <div className="fixed inset-0 z-[70] flex items-center justify-center p-3 sm:p-6" role="presentation">
           <button type="button" aria-label="Close My Approvals" className="absolute inset-0 bg-slate-950/60 backdrop-blur-sm" onClick={() => setIsApprovalsOpen(false)} />
           <section role="dialog" aria-modal="true" aria-labelledby="client-visit-approvals-title" className="client-visit-plan-enter relative flex max-h-[90vh] w-full max-w-5xl flex-col overflow-hidden rounded-3xl bg-slate-50 shadow-2xl">

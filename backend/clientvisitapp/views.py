@@ -3,7 +3,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 from django.utils import timezone
 from django.db import transaction
-from django.db.models import Q
+from django.db.models import Count, Q
 from django.conf import settings
 from django.core.cache import cache
 import re
@@ -16,8 +16,8 @@ from urllib.error import URLError
 from urllib.request import Request, build_opener
 import json
 
-from HRMSapp.models import Employee
-from .models import ClientVisit, ClientVisitCheckIn
+from HRMSapp.models import Employee, Notification
+from .models import ClientVisit, ClientVisitCheckIn, SalesActivity, SalesActivityTarget
 from .serializers import ClientVisitSerializer
 
 logger = logging.getLogger(__name__)
@@ -35,7 +35,8 @@ def is_sales_employee(user):
 
 
 def can_plan_client_visits(user):
-    return is_sales_employee(user) or user.has_role("SYSTEM_ADMIN") or user.has_role("HR_ADMIN")
+    return (is_sales_employee(user) or user.has_role("HOD") or
+            user.has_role("SYSTEM_ADMIN") or user.has_role("HR_ADMIN"))
 
 
 def can_view_visit_locations(user):
@@ -54,6 +55,41 @@ def extract_map_coordinates(value):
     # Maps URLs are often copied with percent-encoded separators (and some short
     # links encode them twice), so decode before inspecting the URL components.
     value = unquote(unquote(str(value or "")))
+    # Google short links redirect to exact coordinates in a path such as
+    # /maps/search/11.292022,+75.848485. Parse that destination before any
+    # viewport or data-layer markers.
+    path_match = re.search(
+        r"/maps/search/(-?\d{1,2}(?:\.\d+)?)[,;+%20]+(-?\d{1,3}(?:\.\d+)?)(?:[,/?&]|$)",
+        value,
+        re.IGNORECASE,
+    )
+    if path_match:
+        lat, lon = map(float, path_match.groups())
+        if -90 <= lat <= 90 and -180 <= lon <= 180:
+            return lat, lon
+    # Explicit coordinate query parameters also take precedence over page data.
+    query_match = re.search(
+        r"[?&](?:query|q|destination)=\s*(-?\d+(?:\.\d+)?)[,;+%20\s]+(-?\d+(?:\.\d+)?)(?:[&]|$)",
+        value,
+        re.IGNORECASE,
+    )
+    if query_match:
+        lat, lon = map(float, query_match.groups())
+        if -90 <= lat <= 90 and -180 <= lon <= 180:
+            return lat, lon
+    # Google sometimes separates the data markers with other !-fields.
+    marker_patterns = [
+        (r"!3d(-?\d+(?:\.\d+)?)(?:(?!!3d|!4d|!2d).){0,160}!4d(-?\d+(?:\.\d+)?)", False),
+        (r"!4d(-?\d+(?:\.\d+)?)(?:(?!!4d|!3d|!2d).){0,160}!3d(-?\d+(?:\.\d+)?)", True),
+        (r"!2d(-?\d+(?:\.\d+)?)(?:(?!!2d|!3d|!4d).){0,160}!3d(-?\d+(?:\.\d+)?)", True),
+    ]
+    for pattern, swap in marker_patterns:
+        match = re.search(pattern, value, re.IGNORECASE)
+        if match:
+            first, second = map(float, match.groups())
+            lat, lon = (second, first) if swap else (first, second)
+            if -90 <= lat <= 90 and -180 <= lon <= 180:
+                return lat, lon
     patterns = [
         r"!3d(-?\d+(?:\.\d+)?)!4d(-?\d+(?:\.\d+)?)",
         r"!4d(-?\d+(?:\.\d+)?)!3d(-?\d+(?:\.\d+)?)",  # Google data links may reverse longitude/latitude markers
@@ -108,21 +144,22 @@ def expand_google_maps_url(value):
                     next_url = urljoin(current_url, response.headers.get("Location", ""))
                     if not _is_google_maps_host(urlparse(next_url).hostname):
                         return value
-                    current_url = next_url
-                    continue
-                # A short Maps URL can finish at a Maps HTML page instead of a URL
-                # containing coordinates. Inspect a bounded prefix for the same
-                # public pin markers used in normal Maps share URLs.
-                try:
-                    body = response.raw.read(2_000_000, decode_content=True).decode(
-                        response.encoding or "utf-8", errors="replace"
-                    )
-                    coordinates = extract_map_coordinates(response.url + "\n" + body)
+                    # The short-link redirect itself often contains the exact
+                    # pin. Parse it before requesting the destination page; that
+                    # page can be slow or unavailable even though its Location
+                    # header already gave us the coordinates.
+                    coordinates = extract_map_coordinates(next_url)
                     if coordinates[0] is not None:
                         latitude, longitude = coordinates
                         return f"https://www.google.com/maps/@{latitude},{longitude}"
-                except (AttributeError, OSError, UnicodeError):
-                    pass
+                    current_url = next_url
+                    continue
+                # Page HTML contains unrelated nearby and viewport coordinates.
+                # Only resolve from the redirect URL itself.
+                coordinates = extract_map_coordinates(response.url)
+                if coordinates[0] is not None:
+                    latitude, longitude = coordinates
+                    return f"https://www.google.com/maps/@{latitude},{longitude}"
                 return response.url
             finally:
                 response.close()
@@ -143,6 +180,10 @@ def resolve_google_maps_coordinates(value, fallback_address=""):
         return coordinates
 
     parsed = urlparse(expanded_url)
+    if _is_google_maps_short_link(value):
+        # Never replace an unresolved short-link pin with an approximate address
+        # geocode; that can silently point to another place.
+        return None, None
     query = parse_qs(parsed.query)
     map_query = (query.get("query") or query.get("q") or query.get("destination") or [""])[0]
     map_query = unquote(map_query).replace("+", " ").strip()
@@ -172,7 +213,7 @@ def resolve_google_maps_coordinates(value, fallback_address=""):
 
     def get_cache_key(candidate):
         digest = hashlib.sha256(candidate.casefold().encode("utf-8")).hexdigest()
-        return "clientvisit_geocode_v5_" + digest
+        return "clientvisit_geocode_v6_" + digest
 
     def save_coordinates(candidate, latitude, longitude):
         coordinates = (float(latitude), float(longitude))
@@ -284,6 +325,14 @@ def _is_google_maps_host(hostname):
     return hostname in {"maps.app.goo.gl", "goo.gl", "g.co", "maps.google.com", "google.com", "www.google.com", "google.co.in"} or hostname.endswith((".google.com", ".google.co.in"))
 
 
+def _is_google_maps_short_link(value):
+    value = str(value or "").strip()
+    if not re.match(r"^https?://", value, re.IGNORECASE):
+        value = "https://" + value
+    hostname = urlparse(value).hostname
+    return bool(hostname and hostname.lower().rstrip(".") in {"maps.app.goo.gl", "goo.gl", "g.co"})
+
+
 class SalesDepartmentOnly(permissions.BasePermission):
     message = "Client visit planning is available to Sales employees, HR Admins, and System Admins."
 
@@ -302,6 +351,121 @@ class ClientVisitOptionsAPIView(APIView):
         return Response({
             "employees": [{"id": str(e.id), "full_name": e.full_name, "employee_id": e.employee_id} for e in sales_employees],
         })
+
+
+class SalesActivityAPIView(APIView):
+    permission_classes = [permissions.IsAuthenticated, SalesDepartmentOnly]
+
+    def get(self, request):
+        employee = getattr(request.user, "employee", None)
+        is_admin = request.user.has_role("SYSTEM_ADMIN") or request.user.has_role("HR_ADMIN")
+        is_sales_hod = request.user.has_role("HOD")
+        if employee is None and not (is_admin or is_sales_hod):
+            return Response({"detail": "Your account is not linked to an employee profile."}, status=400)
+        today = timezone.localdate()
+        if is_admin or is_sales_hod:
+            sales_employees = [item for item in Employee.objects.filter(
+                is_deleted=False, status__in=["ACTIVE", "PROBATION", "NOTICE_PERIOD"]
+            ).select_related("department", "structure_location", "user_account").order_by("first_name", "last_name") if employee_is_sales(item)]
+            team = [self._employee_dashboard(item, today) for item in sales_employees]
+            return Response({"view": "hod", "date": today.isoformat(), "team": team})
+
+        return Response({"view": "employee", **self._employee_dashboard(employee, today)})
+
+    def _employee_dashboard(self, employee, today):
+        participant_visits = ClientVisit.objects.filter(Q(owner=employee) | Q(attendees=employee)).distinct()
+        completed_visits = participant_visits.filter(status=ClientVisit.STATUS_APPROVED, checked_out_at__isnull=False).order_by("-meeting_date", "-start_time")
+        activities = SalesActivity.objects.filter(employee=employee, created_at__date=today).select_related("visit")
+        actuals = {row["action_category"]: row["count"] for row in activities.exclude(action_category="").values("action_category").annotate(count=Count("id"))}
+        targets = {item.action_category: item.target for item in SalesActivityTarget.objects.filter(employee=employee, target_date=today)}
+        todays_visits = completed_visits.filter(checked_out_at__date=today)
+        prospect_count = todays_visits.filter(meeting_outcome=ClientVisit.MEETING_INTERESTED).values("customer_company").distinct().count()
+        rows = [{
+            "category": key, "label": label, "target": targets.get(key, 0), "actual": actuals.get(key, 0),
+        } for key, label in SalesActivity.ACTION_CHOICES]
+        return {
+            "employee": {"id": str(employee.id), "name": employee.full_name, "employee_id": employee.employee_id},
+            "visits": [{"id": item.id, "customer_company": item.customer_company, "meeting_date": item.meeting_date.isoformat(), "agenda": item.agenda} for item in completed_visits],
+            "activities": [{"id": item.id, "visit_id": item.visit_id, "customer_company": item.visit.customer_company, "business": item.business, "requirement": item.requirement, "next_action": item.next_action, "action_category": item.action_category, "due_date": item.due_date, "created_at": item.created_at.isoformat()} for item in activities],
+            "summary": {"new_prospects": prospect_count, "unique_visits": todays_visits.values("id").distinct().count(), "dojo_leads": actuals.get("qualified_leads", 0), "order_value": None},
+            "rows": rows,
+        }
+
+    def post(self, request):
+        employee = getattr(request.user, "employee", None)
+        if "target" in request.data:
+            category = str(request.data.get("action_category", ""))
+            if category not in dict(SalesActivity.ACTION_CHOICES):
+                return Response({"action_category": "Choose a listed activity category."}, status=400)
+            actor_is_admin = request.user.has_role("SYSTEM_ADMIN") or request.user.has_role("HR_ADMIN")
+            actor_is_sales_hod = request.user.has_role("HOD")
+            target_employee = employee
+            target_employee_id = request.data.get("employee_id")
+            if employee is None and not target_employee_id:
+                return Response({"employee_id": "Select the Sales employee whose target you are setting."}, status=400)
+            if target_employee_id:
+                if not (actor_is_admin or actor_is_sales_hod):
+                    return Response({"detail": "Only an Admin or Sales HOD can set employee targets."}, status=403)
+                try:
+                    target_employee = Employee.objects.get(pk=target_employee_id, is_deleted=False)
+                except (Employee.DoesNotExist, ValueError, TypeError):
+                    return Response({"employee_id": "Employee not found."}, status=404)
+                if not employee_is_sales(target_employee):
+                    return Response({"employee_id": "Targets can only be set for Sales employees."}, status=400)
+            elif not (actor_is_admin or actor_is_sales_hod):
+                return Response({"detail": "Only an Admin or Sales HOD can set daily targets."}, status=403)
+            try:
+                target = int(request.data["target"])
+                if target < 0:
+                    raise ValueError
+            except (TypeError, ValueError):
+                return Response({"target": "Target must be zero or a positive whole number."}, status=400)
+            item = SalesActivityTarget.objects.filter(
+                employee=target_employee, action_category=category, target_date=timezone.localdate()
+            ).first()
+            changed = item is None or item.target != target
+            if item is None:
+                item = SalesActivityTarget.objects.create(
+                    employee=target_employee, action_category=category,
+                    target_date=timezone.localdate(), target=target,
+                )
+            elif changed:
+                item.target = target
+                item.save(update_fields=["target"])
+            if changed:
+                Notification.objects.create(recipient=target_employee, notification_type="SYSTEM", title="Daily sales target updated", message=f"Your target for {dict(SalesActivity.ACTION_CHOICES)[category]} is {target} for today.", link="/client-visits", metadata={"module": "sales_activity", "action_category": category, "target": target})
+            return Response({"employee_id": str(target_employee.id), "action_category": item.action_category, "target": item.target})
+
+        if employee is None:
+            return Response({"detail": "Your account is not linked to an employee profile."}, status=400)
+        try:
+            visit = ClientVisit.objects.get(pk=request.data.get("visit_id"), status=ClientVisit.STATUS_APPROVED, checked_out_at__isnull=False)
+        except (ClientVisit.DoesNotExist, TypeError, ValueError):
+            return Response({"visit_id": "Choose one of your completed, approved client visits."}, status=400)
+        if visit.owner_id != employee.id and not visit.attendees.filter(pk=employee.pk).exists():
+            return Response({"visit_id": "You can only add activities for visits where you were the owner or an attendee."}, status=403)
+        next_action = str(request.data.get("next_action", "")).strip()
+        if not next_action:
+            return Response({"next_action": "Enter or select a next action."}, status=400)
+        category = str(request.data.get("action_category", ""))
+        if category not in dict(SalesActivity.ACTION_CHOICES):
+            category = ""
+        activity = SalesActivity.objects.create(
+            employee=employee, visit=visit, business=str(request.data.get("business", "")).strip(),
+            requirement=str(request.data.get("requirement", "")).strip(), next_action=next_action[:100],
+            action_category=category, due_date=str(request.data.get("due_date", "")).strip()[:80],
+        )
+        hods = Employee.objects.filter(
+            is_deleted=False, status__in=["ACTIVE", "PROBATION", "NOTICE_PERIOD"], user_account__roles__role_name="HOD"
+        ).select_related("department", "structure_location").distinct()
+        for hod in hods:
+            if employee_is_sales(hod):
+                Notification.objects.create(
+                    recipient=hod, notification_type="SYSTEM", title="Sales activity submitted",
+                    message=f"{employee.full_name} saved a sales activity for {visit.customer_company}.",
+                    link="/client-visits", metadata={"module": "sales_activity", "activity_id": activity.id, "employee_id": str(employee.id)},
+                )
+        return Response({"id": activity.id}, status=status.HTTP_201_CREATED)
 
 
 class ClientVisitListCreateAPIView(APIView):
@@ -334,13 +498,13 @@ class ClientVisitListCreateAPIView(APIView):
 
 
 class SalesHODOnly(permissions.BasePermission):
-    message = "Only the Sales department HOD or an Admin can approve client visit plans."
+    message = "Only an HOD or an Admin can approve client visit plans."
 
     def has_permission(self, request, view):
         if not request.user or not request.user.is_authenticated:
             return False
         is_admin = request.user.has_role("SYSTEM_ADMIN") or request.user.has_role("HR_ADMIN")
-        is_sales_hod = request.user.has_role("HOD") and is_sales_employee(request.user)
+        is_sales_hod = request.user.has_role("HOD")
         return bool(is_admin or is_sales_hod)
 
 
@@ -397,21 +561,35 @@ class ClientVisitCheckInAPIView(APIView):
                 raise ValueError
         except (KeyError, TypeError, ValueError):
             return Response({"detail": "Valid device coordinates and accuracy are required."}, status=400)
-        if visit.customer_latitude is None or visit.customer_longitude is None:
-            visit.customer_latitude, visit.customer_longitude = resolve_google_maps_coordinates(visit.customer_location, visit.customer_address)
-            if visit.customer_latitude is not None and visit.customer_longitude is not None:
+        # A previously resolved pin can be wrong (for example, if an older
+        # resolver scraped unrelated coordinates from the Maps page). Always
+        # refresh short links before check-in instead of trusting stale DB values.
+        if (_is_google_maps_short_link(visit.customer_location) or
+                visit.customer_latitude is None or visit.customer_longitude is None):
+            resolved_latitude, resolved_longitude = resolve_google_maps_coordinates(
+                visit.customer_location, visit.customer_address
+            )
+            if resolved_latitude is None or resolved_longitude is None:
+                return Response({"detail": "Could not resolve the exact pin from this Google Maps short link. Update the pin with a full Maps pin URL or latitude, longitude coordinates before checking in."}, status=400)
+            if (visit.customer_latitude != resolved_latitude or
+                    visit.customer_longitude != resolved_longitude):
+                visit.customer_latitude = resolved_latitude
+                visit.customer_longitude = resolved_longitude
                 visit.save(update_fields=["customer_latitude", "customer_longitude"])
         if visit.customer_latitude is None or visit.customer_longitude is None:
             return Response({"detail": "The configured geocoders could not find this location. Check the Google Maps pin link and complete address, then review the backend log for the LocationIQ HTTP status and server connectivity. Use Update pin to retry."}, status=400)
         distance = distance_meters(latitude, longitude, visit.customer_latitude, visit.customer_longitude)
-        radius = getattr(settings, "CLIENT_VISIT_GEOFENCE_RADIUS_METERS", 150)
+        radius = getattr(settings, "CLIENT_VISIT_GEOFENCE_RADIUS_METERS", 1000)
         checkin, _ = ClientVisitCheckIn.objects.update_or_create(
             visit=visit, employee=employee,
             defaults={"latitude": latitude, "longitude": longitude, "accuracy_meters": accuracy,
                       "distance_meters": distance, "is_within_geofence": distance <= radius},
         )
         return Response({"checked_in_at": checkin.checked_in_at, "distance_meters": round(distance),
-                         "is_within_geofence": checkin.is_within_geofence, "radius_meters": radius})
+                         "is_within_geofence": checkin.is_within_geofence, "radius_meters": radius,
+                         "employee_latitude": latitude, "employee_longitude": longitude,
+                         "client_latitude": visit.customer_latitude, "client_longitude": visit.customer_longitude,
+                         "accuracy_meters": accuracy})
 
 
 class ClientVisitCheckOutAPIView(APIView):
@@ -525,7 +703,7 @@ class ClientVisitLocationsAPIView(APIView):
         records = ClientVisitCheckIn.objects.filter(visit=visit).select_related("employee")
         return Response({
             "visit_id": visit.id,
-            "radius_meters": getattr(settings, "CLIENT_VISIT_GEOFENCE_RADIUS_METERS", 150),
+            "radius_meters": getattr(settings, "CLIENT_VISIT_GEOFENCE_RADIUS_METERS", 1000),
             "company": {"latitude": visit.customer_latitude, "longitude": visit.customer_longitude},
             "employees": [{"employee_id": str(item.employee_id), "name": item.employee.full_name,
                            "distance_meters": round(item.distance_meters), "accuracy_meters": round(item.accuracy_meters),

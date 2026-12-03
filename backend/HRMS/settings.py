@@ -249,64 +249,19 @@ def is_postgres_reachable(host, port, timeout=1.5):
     except (OSError, ValueError):
         return False
 
-# DATABASE_ENGINE = os.getenv("DATABASE_ENGINE", "django.db.backends.postgresql")
+DATABASE_ENGINE = os.getenv("DATABASE_ENGINE", "django.db.backends.postgresql")
 
-# database_host = os.getenv("DATABASE_HOST", "postgres")
-# if not RUNNING_IN_DOCKER and database_host == "postgres":
-#     database_host = "127.0.0.1"
+database_host = os.getenv("DATABASE_HOST", "postgres")
+if not RUNNING_IN_DOCKER and database_host == "postgres":
+    database_host = "127.0.0.1"
 
-# database_port = os.getenv("DATABASE_PORT", "5432")
+database_port = os.getenv("DATABASE_PORT", "5432")
 
-# postgres_configured = DATABASE_ENGINE == "django.db.backends.postgresql"
-# postgres_available = postgres_configured and is_postgres_reachable(database_host, database_port)
+postgres_configured = DATABASE_ENGINE == "django.db.backends.postgresql"
+postgres_available = postgres_configured and is_postgres_reachable(database_host, database_port)
 
-# if postgres_available:
-#     # ---------------- PostgreSQL (Production) ----------------
-#     DATABASES = {
-#         "default": {
-#             "ENGINE": DATABASE_ENGINE,
-#             "NAME": os.getenv("DATABASE_NAME", "hrms_prod"),
-#             "USER": os.getenv("DATABASE_USER", "postgres"),
-#             "PASSWORD": os.getenv("DATABASE_PASSWORD", ""),
-#             "HOST": database_host,
-#             "PORT": database_port,
-#         }
-#     }
-#     print(f"[HRMS Settings] Database: PostgreSQL (Production) - Host: {database_host}")
-
-# else:
-#     # ---------------- SQLite (Local Dev Fallback) ----------------
-#     DATABASES = {
-#         "default": {
-#             "ENGINE": "django.db.backends.sqlite3",
-#             "NAME": BASE_DIR / os.getenv("SQLITE_NAME", "db.sqlite3"),
-#         }
-#     }
-#     if postgres_configured:
-#         print(f"[HRMS Settings] PostgreSQL unreachable at {database_host}:{database_port} → falling back to SQLite (Local Dev)")
-#     else:
-#         print("[HRMS Settings] Database: SQLite (Local Dev)")
-
-DATABASE_ENGINE = os.getenv("DATABASE_ENGINE", "django.db.backends.sqlite3")
-
-if DATABASE_ENGINE == "django.db.backends.sqlite3":
-    # ---------------- SQLite (Development) ----------------
-    DATABASES = {
-        "default": {
-            "ENGINE": DATABASE_ENGINE,
-            "NAME": BASE_DIR / os.getenv("DATABASE_NAME", "db.sqlite3"),
-        }
-    }
-    print("[HRMS Settings] Database: SQLite (Development)")
-
-else:
+if postgres_available:
     # ---------------- PostgreSQL (Production) ----------------
-    database_host = os.getenv("DATABASE_HOST", "postgres")
-    
-    # If not running in Docker, use localhost instead of 'postgres'
-    if not RUNNING_IN_DOCKER and database_host == "postgres":
-        database_host = "127.0.0.1"
-
     DATABASES = {
         "default": {
             "ENGINE": DATABASE_ENGINE,
@@ -314,10 +269,55 @@ else:
             "USER": os.getenv("DATABASE_USER", "postgres"),
             "PASSWORD": os.getenv("DATABASE_PASSWORD", ""),
             "HOST": database_host,
-            "PORT": os.getenv("DATABASE_PORT", "5432"),
+            "PORT": database_port,
         }
     }
     print(f"[HRMS Settings] Database: PostgreSQL (Production) - Host: {database_host}")
+
+else:
+    # ---------------- SQLite (Local Dev Fallback) ----------------
+    DATABASES = {
+        "default": {
+            "ENGINE": "django.db.backends.sqlite3",
+            "NAME": BASE_DIR / os.getenv("SQLITE_NAME", "db.sqlite3"),
+        }
+    }
+    if postgres_configured:
+        print(f"[HRMS Settings] PostgreSQL unreachable at {database_host}:{database_port} → falling back to SQLite (Local Dev)")
+    else:
+        print("[HRMS Settings] Database: SQLite (Local Dev)")
+
+# DATABASE_ENGINE = os.getenv("DATABASE_ENGINE", "django.db.backends.sqlite3")
+
+# if DATABASE_ENGINE == "django.db.backends.sqlite3":
+#     # ---------------- SQLite (Development) ----------------
+#     DATABASES = {
+#         "default": {
+#             "ENGINE": DATABASE_ENGINE,
+#             "NAME": BASE_DIR / os.getenv("DATABASE_NAME", "db.sqlite3"),
+#         }
+#     }
+#     print("[HRMS Settings] Database: SQLite (Development)")
+
+# else:
+#     # ---------------- PostgreSQL (Production) ----------------
+#     database_host = os.getenv("DATABASE_HOST", "postgres")
+    
+#     # If not running in Docker, use localhost instead of 'postgres'
+#     if not RUNNING_IN_DOCKER and database_host == "postgres":
+#         database_host = "127.0.0.1"
+
+#     DATABASES = {
+#         "default": {
+#             "ENGINE": DATABASE_ENGINE,
+#             "NAME": os.getenv("DATABASE_NAME", "hrms_prod"),
+#             "USER": os.getenv("DATABASE_USER", "postgres"),
+#             "PASSWORD": os.getenv("DATABASE_PASSWORD", ""),
+#             "HOST": database_host,
+#             "PORT": os.getenv("DATABASE_PORT", "5432"),
+#         }
+#     }
+#     print(f"[HRMS Settings] Database: PostgreSQL (Production) - Host: {database_host}")
 
 # ==============================================================================
 # CORS / CSRF SETTINGS
@@ -601,6 +601,7 @@ HRMS_BUDGET_FEED_TOKEN = os.getenv('HRMS_BUDGET_FEED_TOKEN', '').strip()
 SALESPIE_CLIENT_VISIT_PATH = os.getenv('SALESPIE_CLIENT_VISIT_PATH', 'api/hrms/client-visits/').strip('/')
 SALESPIE_CLIENT_VISIT_TENANT_ID = int(os.getenv('SALESPIE_CLIENT_VISIT_TENANT_ID', '1'))
 SALESPIE_CLIENT_VISIT_TIMEOUT_SECONDS = int(os.getenv('SALESPIE_CLIENT_VISIT_TIMEOUT_SECONDS', '15'))
+CLIENT_VISIT_GEOFENCE_RADIUS_METERS = int(os.getenv('CLIENT_VISIT_GEOFENCE_RADIUS_METERS', '1000'))
 
 # Tailscale terminates TLS before requests reach the Docker services. Trust
 # the proxy's explicit scheme header so Django generates HTTPS resource URLs.

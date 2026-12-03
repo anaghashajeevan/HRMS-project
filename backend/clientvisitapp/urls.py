@@ -11,10 +11,12 @@ from .views import (
     ClientVisitOptionsAPIView,
     ClientVisitSalesPieRetryAPIView,
     ClientVisitStartAPIView,
+    SalesActivityAPIView,
 )
 
 urlpatterns = [
     path("options/", ClientVisitOptionsAPIView.as_view(), name="client-visit-options"),
+    path("sales-activity/", SalesActivityAPIView.as_view(), name="client-visit-sales-activity"),
     path("approvals/", ClientVisitApprovalAPIView.as_view(), name="client-visit-approvals"),
     path("approvals/<int:visit_id>/", ClientVisitApprovalAPIView.as_view(), name="client-visit-approval-action"),
     path("integrations/scribe/visits/", ScribeVisitListView.as_view(), name="scribe-visit-list"),
