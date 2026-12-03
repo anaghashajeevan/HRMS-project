@@ -8,7 +8,7 @@ JSON APIs for React SPA (JWT authenticated).
 
 import logging
 import os
-from datetime import datetime
+from datetime import date, datetime
 
 from django.http import FileResponse, Http404
 from django.utils import timezone
@@ -52,6 +52,38 @@ from .services.monthly_report_service import (
 )
 
 logger = logging.getLogger(__name__)
+
+
+def _attach_approved_client_visits(month_data, employee):
+    """Attach approved client visits to each matching attendance calendar date."""
+    days = month_data.get("days", [])
+    if not days:
+        return month_data
+
+    from django.db.models import Q
+    from clientvisitapp.models import ClientVisit
+
+    start_date = date.fromisoformat(days[0]["date"])
+    end_date = date.fromisoformat(days[-1]["date"])
+    visits = ClientVisit.objects.filter(
+        status=ClientVisit.STATUS_APPROVED,
+        meeting_date__range=(start_date, end_date),
+    ).filter(Q(owner=employee) | Q(attendees=employee)).distinct().order_by("meeting_date", "start_time")
+
+    visits_by_date = {}
+    for visit in visits:
+        entry = {
+            "id": visit.pk,
+            "customer_company": visit.customer_company,
+            "start_time": visit.start_time.strftime("%H:%M"),
+            "end_time": visit.end_time.strftime("%H:%M"),
+            "meeting_with": visit.meeting_with,
+        }
+        visits_by_date.setdefault(visit.meeting_date.isoformat(), []).append(entry)
+
+    for day_entry in days:
+        day_entry["client_visits"] = visits_by_date.get(day_entry["date"], [])
+    return month_data
 
 
 # ==============================================================================
@@ -826,7 +858,7 @@ class MyAttendanceMonthView(APIView):
             data = get_monthly_attendance_for_employee(
                 employee, year, month, server_off=not server_available,
             )
-            return Response(data)
+            return Response(_attach_approved_client_visits(data, employee))
         except Exception as exc:
             logger.exception("Failed to load monthly attendance")
             return Response({'detail': str(exc)}, status=500)
@@ -957,7 +989,7 @@ class EmployeeAttendanceMonthView(APIView):
             data = get_monthly_attendance_for_employee(
                 target_employee, year, month, server_off=not server_available,
             )
-            return Response(data)
+            return Response(_attach_approved_client_visits(data, target_employee))
         except Exception as exc:
             logger.exception("Failed to load employee attendance")
             return Response({'detail': str(exc)}, status=500)

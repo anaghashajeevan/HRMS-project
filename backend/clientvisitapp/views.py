@@ -332,10 +332,14 @@ class ClientVisitListCreateAPIView(APIView):
 
 
 class SalesHODOnly(permissions.BasePermission):
-    message = "Only the Sales department HOD can approve client visit plans."
+    message = "Only the Sales department HOD or an Admin can approve client visit plans."
 
     def has_permission(self, request, view):
-        return bool(request.user and request.user.is_authenticated and request.user.has_role("HOD") and is_sales_employee(request.user))
+        if not request.user or not request.user.is_authenticated:
+            return False
+        is_admin = request.user.has_role("SYSTEM_ADMIN") or request.user.has_role("HR_ADMIN")
+        is_sales_hod = request.user.has_role("HOD") and is_sales_employee(request.user)
+        return bool(is_admin or is_sales_hod)
 
 
 class ClientVisitApprovalAPIView(APIView):

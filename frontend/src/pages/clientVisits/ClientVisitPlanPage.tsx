@@ -68,7 +68,9 @@ export default function ClientVisitPlanPage() {
   const isSales = user?.employee?.department_name?.toLowerCase().includes('sales');
   const canPlanVisits = Boolean(isSales || user?.role_codes?.some((role) => ['SYSTEM_ADMIN', 'HR_ADMIN'].includes(role.toUpperCase())));
   const isSalesHod = Boolean(isSales && user?.role_codes?.some((role) => role.toUpperCase() === 'HOD'));
-  const canViewLocations = Boolean(user?.role_codes?.some((role) => ['SYSTEM_ADMIN', 'HR_ADMIN'].includes(role.toUpperCase())) || isSalesHod);
+  const isAdmin = Boolean(user?.role_codes?.some((role) => ['SYSTEM_ADMIN', 'HR_ADMIN'].includes(role.toUpperCase())));
+  const canApproveVisits = isAdmin || isSalesHod;
+  const canViewLocations = Boolean(isAdmin || isSalesHod);
   const pendingApprovalItems = approvalItems.filter((visit) => visit.status === 'PENDING');
   const approvalHistoryItems = approvalItems.filter((visit) => visit.status !== 'PENDING');
   const visitsByDate = useMemo(() => {
@@ -270,7 +272,7 @@ export default function ClientVisitPlanPage() {
           <div className="relative flex flex-wrap items-center justify-between gap-5">
             <div className="flex items-center gap-4"><span className="flex h-14 w-14 items-center justify-center rounded-2xl border border-white/15 bg-white/10 shadow-inner"><CalendarDays className="h-7 w-7 text-indigo-100" /></span><div><p className="text-xs font-bold uppercase tracking-[0.2em] text-indigo-200">Customer meetings</p><h1 className="mt-1 text-2xl font-bold tracking-tight md:text-3xl">Client Visit Plan</h1><p className="mt-1 text-sm text-indigo-100/80">Schedule a new customer visit and track its approval status.</p></div></div>
             <div className="flex flex-wrap items-center gap-2">
-              {isSalesHod && <button type="button" onClick={() => void openApprovals()} className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-white/20 bg-white/10 px-4 py-2.5 text-sm font-bold text-white transition hover:bg-white/20 focus:outline-none focus-visible:ring-2 focus-visible:ring-white"><CheckCircle2 className="h-4 w-4" />My Approvals</button>}
+              {canApproveVisits && <button type="button" onClick={() => void openApprovals()} className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-white/20 bg-white/10 px-4 py-2.5 text-sm font-bold text-white transition hover:bg-white/20 focus:outline-none focus-visible:ring-2 focus-visible:ring-white"><CheckCircle2 className="h-4 w-4" />My Approvals</button>}
               <button type="button" onClick={() => setIsFormOpen((open) => !open)} className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-white px-4 py-2.5 text-sm font-bold text-indigo-800 shadow-sm transition hover:-translate-y-0.5 hover:bg-indigo-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-white"><Plus className="h-4 w-4" />{isFormOpen ? 'Close form' : 'New visit plan'}</button>
             </div>
           </div>
