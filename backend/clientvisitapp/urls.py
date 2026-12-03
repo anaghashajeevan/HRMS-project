@@ -9,6 +9,7 @@ from .views import (
     ClientVisitLocationUpdateAPIView,
     ClientVisitLocationsAPIView,
     ClientVisitOptionsAPIView,
+    ClientVisitSalesPieRetryAPIView,
     ClientVisitStartAPIView,
 )
 
@@ -22,6 +23,7 @@ urlpatterns = [
     path("<int:visit_id>/check-in/", ClientVisitCheckInAPIView.as_view(), name="client-visit-check-in"),
     path("<int:visit_id>/start-meeting/", ClientVisitStartAPIView.as_view(), name="client-visit-start-meeting"),
     path("<int:visit_id>/check-out/", ClientVisitCheckOutAPIView.as_view(), name="client-visit-check-out"),
+    path("<int:visit_id>/salespie-sync/retry/", ClientVisitSalesPieRetryAPIView.as_view(), name="client-visit-salespie-sync-retry"),
     path("<int:visit_id>/locations/", ClientVisitLocationsAPIView.as_view(), name="client-visit-locations"),
     path("<int:visit_id>/location/", ClientVisitLocationUpdateAPIView.as_view(), name="client-visit-location-update"),
     path("", ClientVisitListCreateAPIView.as_view(), name="client-visit-list-create"),

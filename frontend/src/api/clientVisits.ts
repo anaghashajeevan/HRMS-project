@@ -34,6 +34,7 @@ export interface ClientVisit {
   customer_address: string;
   customer_location: string;
   meeting_with: string;
+  meeting_contact: string;
   meeting_date: string;
   start_time: string;
   end_time: string;
@@ -59,6 +60,12 @@ export interface ClientVisit {
   meeting_outcome: 'INTERESTED' | 'NOT_INTERESTED' | '';
   meeting_notes: string;
   scribe_outcome: ClientVisitMeetingOutcome | null;
+  salespie_sync_status: '' | 'PENDING' | 'SYNCING' | 'SYNCED' | 'FAILED';
+  salespie_sync_error: string;
+  salespie_account_id: number | null;
+  salespie_opportunity_id: number | null;
+  salespie_contact_id: number | null;
+  salespie_synced_at: string | null;
 }
 
 export interface ClientVisitLocationStatus {
@@ -90,6 +97,8 @@ export const clientVisitsApi = {
     (await api.post(`${BASE}${id}/start-meeting/`)).data,
   checkOut: async (id: number, report: { meeting_outcome: 'INTERESTED' | 'NOT_INTERESTED'; meeting_notes: string }): Promise<ClientVisit> =>
     (await api.post(`${BASE}${id}/check-out/`, report)).data,
+  retrySalesPieSync: async (id: number): Promise<ClientVisit> =>
+    (await api.post(`${BASE}${id}/salespie-sync/retry/`)).data,
   locations: async (id: number): Promise<ClientVisitLocationStatus> =>
     (await api.get(`${BASE}${id}/locations/`)).data,
   updateLocation: async (id: number, customer_location: string) =>

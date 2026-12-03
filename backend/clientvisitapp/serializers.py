@@ -24,12 +24,21 @@ class ClientVisitSerializer(serializers.ModelSerializer):
         model = ClientVisit
         fields = [
             "id", "project_management_project_id", "customer_company", "customer_address", "customer_location",
-            "meeting_with", "meeting_date", "start_time", "end_time", "agenda", "notes",
+            "meeting_with", "meeting_contact", "meeting_date", "start_time", "end_time", "agenda", "notes",
             "owner", "owner_name", "attendees", "attendee_details", "location_coordinates_available", "has_check_in", "current_employee_checked_in", "status", "approval_notes",
             "approved_by", "approver_name", "approved_at", "meeting_started_at", "meeting_started_by", "meeting_started_by_name", "checked_out_at", "checked_out_by", "checked_out_by_name",
-            "meeting_outcome", "meeting_notes", "scribe_outcome", "created_at", "updated_at",
+            "meeting_outcome", "meeting_notes", "scribe_outcome",
+            "salespie_sync_status", "salespie_sync_error", "salespie_account_id", "salespie_opportunity_id", "salespie_contact_id", "salespie_synced_at",
+            "created_at", "updated_at",
         ]
-        read_only_fields = ["id", "owner", "owner_name", "attendee_details", "location_coordinates_available", "has_check_in", "current_employee_checked_in", "status", "approval_notes", "approved_by", "approver_name", "approved_at", "meeting_started_at", "meeting_started_by", "meeting_started_by_name", "checked_out_at", "checked_out_by", "checked_out_by_name", "meeting_outcome", "meeting_notes", "scribe_outcome", "created_at", "updated_at"]
+        read_only_fields = [
+            "id", "owner", "owner_name", "attendee_details", "location_coordinates_available", "has_check_in",
+            "current_employee_checked_in", "status", "approval_notes", "approved_by", "approver_name", "approved_at",
+            "meeting_started_at", "meeting_started_by", "meeting_started_by_name", "checked_out_at", "checked_out_by",
+            "checked_out_by_name", "meeting_outcome", "meeting_notes", "scribe_outcome",
+            "salespie_sync_status", "salespie_sync_error", "salespie_account_id", "salespie_opportunity_id",
+            "salespie_contact_id", "salespie_synced_at", "created_at", "updated_at",
+        ]
 
     def get_attendee_details(self, obj):
         return [
