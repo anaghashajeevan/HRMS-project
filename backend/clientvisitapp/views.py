@@ -609,7 +609,7 @@ class ClientVisitCheckOutAPIView(APIView):
 
         with transaction.atomic():
             try:
-                visit = ClientVisit.objects.select_for_update().select_related("owner", "checked_out_by").get(pk=visit_id)
+                visit = ClientVisit.objects.select_for_update(of=("self",)).select_related("owner", "checked_out_by").get(pk=visit_id)
             except ClientVisit.DoesNotExist:
                 return Response({"detail": "Client visit not found."}, status=404)
             if employee != visit.owner and not visit.attendees.filter(pk=employee.pk).exists():
@@ -665,7 +665,7 @@ class ClientVisitStartAPIView(APIView):
             return Response({"detail": "Your account is not linked to an employee profile."}, status=400)
         with transaction.atomic():
             try:
-                visit = ClientVisit.objects.select_for_update().select_related("owner", "meeting_started_by").get(pk=visit_id)
+                visit = ClientVisit.objects.select_for_update(of=("self",)).select_related("owner", "meeting_started_by").get(pk=visit_id)
             except ClientVisit.DoesNotExist:
                 return Response({"detail": "Client visit not found."}, status=404)
             if employee != visit.owner and not visit.attendees.filter(pk=employee.pk).exists():
