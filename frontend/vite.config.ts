@@ -32,18 +32,28 @@ import { VitePWA } from 'vite-plugin-pwa'
 export default defineConfig({
   // HRMS is served only beneath the authenticated SSO portal route.
   base: '/hrms/',
+  // The SEUIC scanner uses an older Android WebView that cannot parse the
+  // OKLCH colors emitted by Tailwind v4. Emit compatible RGB CSS instead.
+  css: {
+    transformer: 'lightningcss',
+    lightningcss: {
+      targets: { android: 80 << 16 },
+    },
+  },
   plugins: [
     react(),
     tailwindcss(),
     VitePWA({
-      registerType: 'prompt',
+      // Deploy UI fixes to installed handheld PWAs immediately instead of
+      // leaving a stale CSS bundle behind a manual update prompt.
+      registerType: 'autoUpdate',
       useCredentials: true, // manifest is fetched with login cookies, since HRMS sits behind SSO
       includeAssets: ['favicon.svg', 'apple-touch-icon.png'],
       manifest: {
         name: 'NL Tec HRMS',
         short_name: 'HRMS',
         description: 'Human Resource Management System',
-        theme_color: '#1e40af',
+        theme_color: '#ffffff',
         background_color: '#ffffff',
         display: 'standalone',
         start_url: '/hrms/',
@@ -55,6 +65,8 @@ export default defineConfig({
         ],
       },
       workbox: {
+        skipWaiting: true,
+        clientsClaim: true,
         maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
         globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
         navigateFallback: '/hrms/index.html',

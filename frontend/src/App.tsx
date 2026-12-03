@@ -1258,7 +1258,16 @@ export default function App() {
   <Route path="statutory-exports" element={<StatutoryExportsPage />} />
 </Route>
           {/* ==================== FALLBACKS ==================== */}
-          <Route path="/" element={<Navigate to="/dashboard" replace />} />
+          {/* An active session goes to the dashboard; otherwise
+              ProtectedRoute sends the application entry to /login. */}
+          <Route
+            path="/"
+            element={
+              <ProtectedRoute>
+                <Navigate to="/dashboard" replace />
+              </ProtectedRoute>
+            }
+          />
           <Route path="*" element={<Navigate to="/dashboard" replace />} />
         </Routes>
         <MobileNavigation />

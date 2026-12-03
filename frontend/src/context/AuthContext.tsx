@@ -14,43 +14,12 @@ interface AuthContextType {
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
-/**
- * An HRMS session is valid only in the document that received the SSO
- * callback.  sessionStorage alone is not sufficient here: browsers can copy
- * it when a tab is duplicated, and it also survives typing a new HRMS URL in
- * the address bar.  That previously let /dashboard restore a session before
- * the /login SSO redirect could run.
- */
-const isSsoCallbackDocument = () => {
-  const query = new URLSearchParams(window.location.search);
-  return window.location.pathname === '/hrms/sso/callback' && Boolean(query.get('code'));
-};
-
-const isFreshDocumentNavigation = () => {
-  const entry = performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined;
-  return entry?.type === 'navigate' || entry?.type === 'reload';
-};
-
-const discardDirectUrlSession = () => {
-  if (isSsoCallbackDocument() || !isFreshDocumentNavigation()) return;
-
-  // Preserve the explicit sign-out marker so Login does not silently create
-  // a new session when the browser is sent back to the SSO portal.
-  const signedOut = sessionStorage.getItem('hrms_sso_signed_out');
-  sessionStorage.clear();
-  if (signedOut === 'true') sessionStorage.setItem('hrms_sso_signed_out', 'true');
-};
-
 export const AuthProvider = ({ children }: { children: ReactNode }) => {
   const [user, setUser] = useState<UserProfile | null>(null);
   const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
     const bootstrap = async () => {
-      // This must run before reading access_token.  A pasted IP/URL is a new
-      // document navigation, never an SSO launch, so it cannot reuse the
-      // authenticated tab's stored credentials.
-      discardDirectUrlSession();
       const token = sessionStorage.getItem('access_token');
       if (!token) {
         setIsLoading(false);

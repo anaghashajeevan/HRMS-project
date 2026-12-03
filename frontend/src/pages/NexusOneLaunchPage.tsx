@@ -1,11 +1,23 @@
 import { useState } from 'react';
 import { ArrowRight, ShieldCheck, Users } from 'lucide-react';
 import { AxiosError } from 'axios';
+import { Navigate, useLocation } from 'react-router-dom';
 import { authApi } from '../api/auth';
 
 export default function NexusOneLaunchPage() {
+  const location = useLocation();
+  // Some enterprise scanners force a desktop CSS viewport. screen dimensions
+  // still reflect the physical handheld display, so use them as a fallback.
+  const isNarrowHandheld = Math.min(window.screen.width, window.screen.height) <= 800;
   const [isConnecting, setIsConnecting] = useState(false);
   const [error, setError] = useState('');
+
+  // NexusOne returns its authorization code to the registered /hrms/login
+  // URL. Route that callback into the component which exchanges the code for
+  // an HRMS session; otherwise the launch screen would simply ignore it.
+  if (new URLSearchParams(location.search).has('code')) {
+    return <Navigate to={`/sso/callback${location.search}`} replace />;
+  }
 
   const continueWithNexusOne = async () => {
     setError('');
@@ -21,7 +33,7 @@ export default function NexusOneLaunchPage() {
   };
 
   return (
-    <main className="nexus-launch-page">
+    <main className={`nexus-launch-page${isNarrowHandheld ? ' nexus-handheld' : ''}`}>
       <section className="nexus-launch-story">
         <div className="nexus-grid" />
         <div className="nexus-story-content">

@@ -1,0 +1,31 @@
+/*
+ * Some handheld scanners report a desktop-sized CSS viewport. Their portrait
+ * aspect ratio still identifies them as a narrow device, so do not squeeze
+ * the desktop two-column sign-in screen into the available width.
+ */
+@media (max-width: 800px), (max-device-width: 800px), (max-aspect-ratio: 3/4) {
+  .nexus-launch-page { grid-template-columns: 1fr; min-height: 100dvh; }
+  .nexus-launch-story { min-height: 34dvh; }
+  .nexus-workflow { display: none; }
+  .nexus-story-content { padding: 28px 24px; }
+  .nexus-story-content h1 { font-size: clamp(34px, 11vw, 48px); margin: 16px 0 10px; }
+  .nexus-story-content p { font-size: 14px; }
+  .nexus-launch-panel { min-height: 66dvh; padding: 24px 18px 50px; }
+  .nexus-signin-card { width: min(100%, 390px); padding: 28px 24px; border-radius: 20px; }
+  .nexus-signin-card h2 { font-size: 25px; margin-top: 28px; }
+  .nexus-signin-card > p { margin-bottom: 26px; }
+  .nexus-copyright { bottom: 16px; }
+}
+
+/* Same layout fallback for scanners that force desktop mode. */
+.nexus-handheld { grid-template-columns: 1fr; min-height: 100dvh; }
+.nexus-handheld .nexus-launch-story { min-height: 34dvh; }
+.nexus-handheld .nexus-workflow { display: none; }
+.nexus-handheld .nexus-story-content { padding: 28px 24px; }
+.nexus-handheld .nexus-story-content h1 { font-size: clamp(34px, 11vw, 48px); margin: 16px 0 10px; }
+.nexus-handheld .nexus-story-content p { font-size: 14px; }
+.nexus-handheld .nexus-launch-panel { min-height: 66dvh; padding: 24px 18px 50px; }
+.nexus-handheld .nexus-signin-card { width: min(100%, 390px); padding: 28px 24px; border-radius: 20px; }
+.nexus-handheld .nexus-signin-card h2 { font-size: 25px; margin-top: 28px; }
+.nexus-handheld .nexus-signin-card > p { margin-bottom: 26px; }
+.nexus-handheld .nexus-copyright { bottom: 16px; }
