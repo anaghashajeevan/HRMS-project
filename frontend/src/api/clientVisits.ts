@@ -76,11 +76,27 @@ export interface ClientVisitLocationStatus {
   expected_employees: Array<{ employee_id: string; name: string }>;
 }
 
+export interface SalesActivityEmployeeDashboard {
+  employee: { id: string; name: string; employee_id: string };
+  visits: Array<{ id: number; customer_company: string; meeting_date: string; agenda: string }>;
+  activities: Array<{ id: number; visit_id: number; customer_company: string; business: string; requirement: string; next_action: string; action_category: string; due_date: string; created_at: string }>;
+  summary: { new_prospects: number; unique_visits: number; dojo_leads: number; order_value: number | null };
+  rows: Array<{ category: string; label: string; target: number; actual: number }>;
+}
+
+export type SalesActivityDashboard =
+  | ({ view: 'employee'; date: string } & SalesActivityEmployeeDashboard)
+  | { view: 'hod'; date: string; team: SalesActivityEmployeeDashboard[] };
+
 const BASE = '/client-visits/';
 
 export const clientVisitsApi = {
   options: async (): Promise<{ employees: ClientVisitEmployee[] }> =>
     (await api.get(`${BASE}options/`)).data,
+  salesActivity: async (): Promise<SalesActivityDashboard> =>
+    (await api.get(`${BASE}sales-activity/`)).data,
+  saveSalesActivity: async (payload: Record<string, unknown>) =>
+    (await api.post(`${BASE}sales-activity/`, payload)).data,
   list: async (): Promise<ClientVisit[]> => {
     const { data } = await api.get(BASE);
     return Array.isArray(data) ? data : data.results || [];
@@ -92,7 +108,7 @@ export const clientVisitsApi = {
   decide: async (id: number, action: 'approve' | 'reject', notes = ''): Promise<ClientVisit> =>
     (await api.post(`${BASE}approvals/${id}/`, { action, notes })).data,
   checkIn: async (id: number, coords: { latitude: number; longitude: number; accuracy: number }) =>
-    (await api.post(`${BASE}${id}/check-in/`, coords)).data as { checked_in_at: string; distance_meters: number; is_within_geofence: boolean; radius_meters: number },
+    (await api.post(`${BASE}${id}/check-in/`, coords)).data as { checked_in_at: string; distance_meters: number; is_within_geofence: boolean; radius_meters: number; employee_latitude: number; employee_longitude: number; client_latitude: number; client_longitude: number; accuracy_meters: number },
   startMeeting: async (id: number): Promise<ClientVisit> =>
     (await api.post(`${BASE}${id}/start-meeting/`)).data,
   checkOut: async (id: number, report: { meeting_outcome: 'INTERESTED' | 'NOT_INTERESTED'; meeting_notes: string }): Promise<ClientVisit> =>

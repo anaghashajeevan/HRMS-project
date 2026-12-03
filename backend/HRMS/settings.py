@@ -601,6 +601,7 @@ HRMS_BUDGET_FEED_TOKEN = os.getenv('HRMS_BUDGET_FEED_TOKEN', '').strip()
 SALESPIE_CLIENT_VISIT_PATH = os.getenv('SALESPIE_CLIENT_VISIT_PATH', 'api/hrms/client-visits/').strip('/')
 SALESPIE_CLIENT_VISIT_TENANT_ID = int(os.getenv('SALESPIE_CLIENT_VISIT_TENANT_ID', '1'))
 SALESPIE_CLIENT_VISIT_TIMEOUT_SECONDS = int(os.getenv('SALESPIE_CLIENT_VISIT_TIMEOUT_SECONDS', '15'))
+CLIENT_VISIT_GEOFENCE_RADIUS_METERS = int(os.getenv('CLIENT_VISIT_GEOFENCE_RADIUS_METERS', '1000'))
 
 # Tailscale terminates TLS before requests reach the Docker services. Trust
 # the proxy's explicit scheme header so Django generates HTTPS resource URLs.
