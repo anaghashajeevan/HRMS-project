@@ -634,9 +634,10 @@ services:
     container_name: hrms_sso_redirect
     restart: unless-stopped
     ports:
-      - "9001:80"
+      - "9001:443"
     volumes:
       - ./frontend/sso-redirect.nginx.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./frontend/tls:/etc/nginx/certs:ro
     networks:
       - hrms_network
       - sso_portal_network

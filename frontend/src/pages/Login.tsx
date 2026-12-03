@@ -15,9 +15,6 @@ export default function Login() {
   const [showPassword, setShowPassword] = useState(false);
   const [rememberMe, setRememberMe] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [ssoPaused, setSsoPaused] = useState(
-    () => sessionStorage.getItem('hrms_sso_signed_out') === 'true'
-  );
   const [errors, setErrors] = useState<{ email?: string; password?: string; general?: string }>({});
   const [focusedField, setFocusedField] = useState<'email' | 'password' | null>(null);
   const { logo } = useCompanyLogo();
@@ -68,18 +65,19 @@ export default function Login() {
       .finally(() => { setIsSubmitting(false); });
   }, [ssoCode, loginWithNexus, navigate]);
 
-  useEffect(() => {
-    if (ssoCode || ssoPaused) return;
-    // A URL typed directly into HRMS must never create an app session. Send
-    // the browser to NexusOne, where the user can launch HRMS from its
-    // authorized application tile. That launch supplies the one-time code
-    // handled by the effect above.
-    authApi.nexusLoginUrl()
-      .then(({ login_url }) => { window.location.replace(login_url); })
-      .catch((error: AxiosError<{ detail?: string }>) => {
-        setErrors({ general: error.response?.data?.detail || 'NexusOne sign-in is unavailable.' });
-      });
-  }, [ssoCode, ssoPaused]);
+  const handleNexusLogin = async () => {
+    setErrors({});
+    setIsSubmitting(true);
+    try {
+      // Start SSO only after the user explicitly chooses to continue.
+      const { authorize_url } = await authApi.nexusAuthorize();
+      window.location.replace(authorize_url);
+    } catch (error) {
+      const axiosError = error as AxiosError<{ detail?: string }>;
+      setErrors({ general: axiosError.response?.data?.detail || 'NexusOne sign-in is unavailable.' });
+      setIsSubmitting(false);
+    }
+  };
 
   const validateEmail = (val: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(val);
 
@@ -142,9 +140,31 @@ export default function Login() {
     }
   };
 
-  // This route is only an SSO handoff. It deliberately renders no HRMS login
-  // or callback page: the effects above redirect to SSO or the dashboard.
-  if (location.pathname === '/login') return null;
+  // `/login` is a neutral launch page, not a password login form.  The
+  // callback remains invisible because it is used only after the button flow.
+  if (location.pathname === '/sso/callback') return null;
+  if (location.pathname === '/login') {
+    return (
+      <div style={styles.ssoCallback}>
+        <div style={styles.ssoCallbackCard}>
+          <div style={styles.brandMarkSmall}>
+            <ShieldCheck size={18} color="#fff" strokeWidth={2.25} />
+          </div>
+          <h1 style={styles.ssoCallbackTitle}>HRMS Portal</h1>
+          <p style={styles.ssoCallbackText}>Continue securely with your NexusOne account.</p>
+          {errors.general && <p style={{ ...styles.generalErrorText, marginTop: 16 }}>{errors.general}</p>}
+          <button
+            type="button"
+            onClick={handleNexusLogin}
+            disabled={isSubmitting}
+            style={{ ...styles.ssoRetryButton, ...(isSubmitting ? styles.submitButtonDisabled : {}) }}
+          >
+            {isSubmitting ? 'Connecting to NexusOne…' : 'Continue with NexusOne'}
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div style={styles.page}>

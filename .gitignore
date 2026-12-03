@@ -92,3 +92,5 @@ whatsapp-gateway/auth_fallback/
 # Docker (for later)
 # ===========================================
 # docker-compose.override.yml
+frontend/tls/*.key
+frontend/tls/*.crt
