@@ -1,5 +1,6 @@
 from django.conf import settings
 from django.db import models
+from django.utils import timezone
 
 from HRMSapp.models import Employee
 
@@ -101,3 +102,39 @@ class ClientVisitCheckIn(models.Model):
     class Meta:
         constraints = [models.UniqueConstraint(fields=["visit", "employee"], name="unique_client_visit_employee_checkin")]
         ordering = ["checked_in_at"]
+
+
+class SalesActivity(models.Model):
+    ACTION_CHOICES = [
+        ("customer_visits", "Customer visits"),
+        ("decision_maker_meetings", "Decision maker meetings"),
+        ("new_decision_maker_contact", "New decision maker contact"),
+        ("telecalling", "Telecalling"),
+        ("product_presentations", "Product presentations"),
+        ("qualified_leads", "Qualified leads"),
+        ("demos_scheduled", "Demos scheduled"),
+        ("quotations", "Quotations"),
+        ("follow_ups", "Follow ups"),
+    ]
+
+    employee = models.ForeignKey(Employee, on_delete=models.CASCADE, related_name="sales_activities")
+    visit = models.ForeignKey(ClientVisit, on_delete=models.CASCADE, related_name="sales_activities")
+    business = models.TextField(blank=True)
+    requirement = models.TextField(blank=True)
+    next_action = models.CharField(max_length=100)
+    action_category = models.CharField(max_length=40, choices=ACTION_CHOICES, blank=True)
+    due_date = models.CharField(max_length=80, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+
+class SalesActivityTarget(models.Model):
+    employee = models.ForeignKey(Employee, on_delete=models.CASCADE, related_name="sales_activity_targets")
+    action_category = models.CharField(max_length=40, choices=SalesActivity.ACTION_CHOICES)
+    target_date = models.DateField(default=timezone.localdate)
+    target = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["employee", "action_category", "target_date"], name="unique_sales_activity_daily_target")]
