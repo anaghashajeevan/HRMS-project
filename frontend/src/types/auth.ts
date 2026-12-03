@@ -16,6 +16,7 @@ export interface Employee {
   official_email: string;
   status: string;
   date_of_joining: string;
+  department_name?: string | null;
 }
 
 export interface UserProfile {

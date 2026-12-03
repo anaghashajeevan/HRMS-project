@@ -187,14 +187,25 @@ class LeaveApplicationService:
             if monthly_limit <= 0:
                 monthly_limit = Decimal(str(leave_type.yearly_quota or 0)) / Decimal('12')
 
+            first_month = date(start_date.year, start_date.month, 1)
+            last_month = date(end_date.year, end_date.month, 1)
+            if last_month.month == 12:
+                month_after_last = date(last_month.year + 1, 1, 1)
+            else:
+                month_after_last = date(last_month.year, last_month.month + 1, 1)
+            last_month_end = month_after_last - timedelta(days=1)
+
+            # Search the complete calendar month range, not only dates that
+            # overlap the new request. Separate requests later in the same
+            # month must still reserve that month's accrual allowance.
             existing_monthly_applications = list(LeaveApplication.objects.filter(
                 employee=employee,
                 leave_type=leave_type,
                 status__in=['PENDING', 'APPROVED'],
-                start_date__lte=end_date,
-                end_date__gte=start_date,
+                start_date__lte=last_month_end,
+                end_date__gte=first_month,
             ))
-            month_cursor = date(start_date.year, start_date.month, 1)
+            month_cursor = first_month
             while month_cursor <= end_date:
                 if month_cursor.month == 12:
                     next_month = date(month_cursor.year + 1, 1, 1)
@@ -217,6 +228,8 @@ class LeaveApplicationService:
                 for prior in existing_monthly_applications:
                     prior_start = max(prior.start_date, month_cursor)
                     prior_end = min(prior.end_date, month_end)
+                    if prior_start > prior_end:
+                        continue
                     if prior.is_half_day:
                         prior_days = Decimal('0.5')
                     else:

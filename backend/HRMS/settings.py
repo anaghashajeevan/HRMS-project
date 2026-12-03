@@ -194,6 +194,7 @@ INSTALLED_APPS = [
     'recruitmentapp',
     'onboardingapp',
     'reimbursementapp',   
+    'clientvisitapp',
     'attendanceapp',
     'leaveapp',
     'policyapp',
@@ -515,6 +516,9 @@ COMPANY_ADDRESS = os.getenv('COMPANY_ADDRESS', '123 Business Park, Bengaluru, KA
 COMPANY_PHONE = os.getenv('COMPANY_PHONE', '+91 80 4567 8900')
 COMPANY_EMAIL = os.getenv('COMPANY_EMAIL', 'hr@nltechsolutions.com')
 COMPANY_WEBSITE = os.getenv('COMPANY_WEBSITE', 'www.nltechsolutions.com')
+GOOGLE_MAPS_API_KEY = os.getenv('GOOGLE_MAPS_API_KEY', '').strip()
+LOCATIONIQ_API_KEY = os.getenv('LOCATIONIQ_API_KEY', '').strip()
+GEOAPIFY_API_KEY = os.getenv('GEOAPIFY_API_KEY', '').strip()
 
 # Optional local logo path. Example:
 # COMPANY_LOGO_PATH=C:\Users\HP\Documents\Django\HRMS\media\company\logo.png
@@ -574,6 +578,7 @@ NEXUS_SSO_CLIENT_ID = os.getenv('NEXUS_SSO_CLIENT_ID', '')
 NEXUS_SSO_CLIENT_SECRET = os.getenv('NEXUS_SSO_CLIENT_SECRET', '')
 NEXUS_SSO_REDIRECT_URI = os.getenv('NEXUS_SSO_REDIRECT_URI', '')
 NEXUS_SSO_LOGIN_URL = os.getenv('NEXUS_SSO_LOGIN_URL', '')
+# HRMS_FRONTEND_URL = os.getenv('HRMS_FRONTEND_URL', 'http://localhost:5173')
 NEXUS_SSO_TIMEOUT_SECONDS = int(os.getenv('NEXUS_SSO_TIMEOUT_SECONDS', '10'))
 NEXUS_SSO_AUTO_PROVISION = os.getenv('NEXUS_SSO_AUTO_PROVISION', 'False').strip().lower() in ('1', 'true', 'yes', 'on')
 # Authenticates SSO's assignment-driven employee provisioning requests. This
@@ -593,6 +598,9 @@ SALESPIE_BUDGET_TENANT_IDS = tuple(
 )
 SALESPIE_BUDGET_TIMEOUT_SECONDS = int(os.getenv('SALESPIE_BUDGET_TIMEOUT_SECONDS', '15'))
 HRMS_BUDGET_FEED_TOKEN = os.getenv('HRMS_BUDGET_FEED_TOKEN', '').strip()
+SALESPIE_CLIENT_VISIT_PATH = os.getenv('SALESPIE_CLIENT_VISIT_PATH', 'api/hrms/client-visits/').strip('/')
+SALESPIE_CLIENT_VISIT_TENANT_ID = int(os.getenv('SALESPIE_CLIENT_VISIT_TENANT_ID', '1'))
+SALESPIE_CLIENT_VISIT_TIMEOUT_SECONDS = int(os.getenv('SALESPIE_CLIENT_VISIT_TIMEOUT_SECONDS', '15'))
 
 # Tailscale terminates TLS before requests reach the Docker services. Trust
 # the proxy's explicit scheme header so Django generates HTTPS resource URLs.
@@ -642,3 +650,6 @@ mimetypes.add_type('application/pdf', '.pdf', True)
 
 PROJECT_MANAGEMENT_API_URL = os.environ.get("PROJECT_MANAGEMENT_API_URL", "").rstrip("/")
 PROJECT_MANAGEMENT_API_TOKEN = os.environ.get("PROJECT_MANAGEMENT_API_TOKEN", "")
+
+# Scribe (meeting-notes) integration — service-to-service token.
+SCRIBE_INTEGRATION_TOKEN = os.getenv("SCRIBE_INTEGRATION_TOKEN", "").strip()

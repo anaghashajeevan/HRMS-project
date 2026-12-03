@@ -1475,7 +1475,15 @@ function DayCard({ day, onClick, canAddSelf = false }: {
         </div>
       )}
 
-      {!isBlocked && day.status !== 'on_leave' && day.status !== 'will_be_on_leave' && day.status !== 'absent' && (
+      {day.client_visits?.slice(0, 1).map((visit) => (
+        <div key={visit.id} className="mt-1 truncate rounded bg-indigo-100 px-1 py-0.5 text-[8px] font-semibold leading-tight text-indigo-800" title={`${visit.customer_company} · ${visit.start_time}–${visit.end_time}`}>
+          <span className="block truncate">{visit.customer_company}</span>
+          <span>{visit.start_time}–{visit.end_time}</span>
+          {(day.client_visits?.length || 0) > 1 && <span> +{(day.client_visits?.length || 1) - 1}</span>}
+        </div>
+      ))}
+
+      {(day.punch_in || day.punch_out || (day.worked_hours && day.worked_hours !== '00:00')) && (
         <div className="mt-1 flex flex-col leading-tight">
           {(day.punch_in || day.punch_out) && (
             <span className={`text-[9px] ${day.status === 'missing_punch' ? 'text-amber-700 font-semibold' : 'text-gray-600'}`}>
@@ -1505,7 +1513,7 @@ function DayCard({ day, onClick, canAddSelf = false }: {
         <span className="absolute bottom-1 right-1 text-[8px] font-bold text-red-600">L</span>
       )}
 
-      {!isBlocked && (
+      {(!isBlocked || Boolean(day.client_visits?.length)) && (
         <div className="pointer-events-none absolute bottom-full left-1/2 z-50 mb-2 hidden w-48 -translate-x-1/2 flex-col rounded-lg bg-gray-900 p-3 text-xs text-white shadow-xl opacity-0 transition-opacity group-hover:flex group-hover:opacity-100">
           <div className="mb-2 border-b border-gray-700 pb-1 text-center font-bold text-gray-100">{day.date}</div>
           <div className="flex justify-between py-0.5">
@@ -1520,6 +1528,13 @@ function DayCard({ day, onClick, canAddSelf = false }: {
             <span className="text-gray-400">Punch Out:</span>
             <span className="font-medium">{day.punch_out || '--:--'}</span>
           </div>
+          {day.client_visits?.map((visit) => (
+            <div key={visit.id} className="mt-1 border-t border-gray-700 pt-1">
+              <div className="font-semibold text-indigo-200">Approved client visit</div>
+              <div>{visit.customer_company}</div>
+              <div>{visit.start_time}–{visit.end_time}{visit.meeting_with ? ` · with ${visit.meeting_with}` : ''}</div>
+            </div>
+          ))}
           <div className="flex justify-between py-0.5">
             <span className="text-gray-400">Break:</span>
             <span className="font-medium">{day.break_time || '00:00'}</span>

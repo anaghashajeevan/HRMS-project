@@ -254,6 +254,7 @@ import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { Toaster } from 'react-hot-toast';
 import { AuthProvider } from './context/AuthContext';
 import ProtectedRoute from './components/ProtectedRoute';
+import MobileNavigation from './components/mobile/MobileNavigation';
 import Login from './pages/Login';
 import ForgotPassword from './pages/ForgotPassword';
 import Dashboard from './pages/Dashboard';
@@ -267,6 +268,7 @@ import PositionsPage from './pages/settings/Positions';
 import EmployeeCodeSettingsPage from './pages/settings/EmployeeCode';
 import ProbationSettingsPage from './pages/settings/ProbationSettingsPage';
 import ProfilePage from './pages/Profile';
+import PWAUpdatePrompt from './components/PWAUpdatePrompt';
 
 // ⬇️ NEW imports for workflow feature
 import ApprovalWorkflowSettingsPage from './pages/settings/ApprovalWorkflowSettingsPage';
@@ -317,6 +319,7 @@ import { AttendanceLayout } from './components/attendance/AttendanceLayout';
 import AttendanceDashboardPage from './pages/attendance/AttendanceDashboardPage';
 import LiveDashboardPage from './pages/attendance/LiveDashboardPage';
 import AttendanceSettingsPage from './pages/attendance/AttendanceSettingsPage';
+import ClientVisitPlanPage from './pages/clientVisits/ClientVisitPlanPage';
 
 import LeaveBalancesPage from './pages/leave/LeaveBalancesPage';
 import LeaveTypesPage from './pages/leave/LeaveTypesPage';
@@ -377,6 +380,7 @@ import StatutoryExportsPage from './pages/payroll/statutory/StatutoryExportsPage
 import StatutoryHistoryPage from './pages/payroll/statutory/StatutoryHistoryPage';
 import EmployeeExitsPage from './pages/payroll/exits/EmployeeExitsPage';
 
+
 export default function App() {
   return (
     <BrowserRouter basename="/hrms">
@@ -385,6 +389,7 @@ export default function App() {
           position="top-right"
           toastOptions={{ duration: 3500, style: { fontSize: '14px' } }}
         />
+        <PWAUpdatePrompt />
 
         <Routes>
           {/* ==================== PUBLIC ROUTES ==================== */}
@@ -909,6 +914,7 @@ export default function App() {
   }
 />
 {/* ==================== ATTENDANCE ==================== */}
+<Route path="/client-visits" element={<ProtectedRoute><ClientVisitPlanPage /></ProtectedRoute>} />
 <Route
   path="/attendance"
   element={
@@ -1253,6 +1259,7 @@ export default function App() {
           <Route path="/" element={<Navigate to="/dashboard" replace />} />
           <Route path="*" element={<Navigate to="/dashboard" replace />} />
         </Routes>
+        <MobileNavigation />
       </AuthProvider>
     </BrowserRouter>
   );

@@ -278,6 +278,13 @@ export interface DayEntry {
   is_manual_override?: boolean;
   is_manual?: boolean;
   manual_status?: string;
+  client_visits?: Array<{
+    id: number;
+    customer_company: string;
+    start_time: string;
+    end_time: string;
+    meeting_with: string;
+  }>;
  
 }
 
