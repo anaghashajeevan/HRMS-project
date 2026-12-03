@@ -16,6 +16,12 @@ backend/**/__pycache__/
 backend/*.log
 backend/db.sqlite3
 backend/db.sqlite3-journal
+/db.sqlite3
+/db.sqlite3-journal
+/db.sqlite3-wal
+/db.sqlite3-shm
+/db.sqlite3.bak-*
+/local-db/
 backend/media/
 backend/private_uploads/
 backend/staticfiles/

@@ -314,7 +314,9 @@ class ClientVisitListCreateAPIView(APIView):
         visits = ClientVisit.objects.all() if can_view_visit_locations(request.user) else ClientVisit.objects.filter(
             Q(owner=employee) | Q(attendees=employee)
         )
-        visits = visits.distinct().select_related("owner", "approved_by", "meeting_started_by", "checked_out_by").prefetch_related("attendees", "check_ins")
+        visits = visits.distinct().select_related(
+            "owner", "approved_by", "meeting_started_by", "checked_out_by", "scribe_outcome"
+        ).prefetch_related("attendees", "check_ins")
         return Response(ClientVisitSerializer(visits, many=True, context={"request": request}).data)
 
     def post(self, request):
@@ -346,8 +348,10 @@ class ClientVisitApprovalAPIView(APIView):
     permission_classes = [permissions.IsAuthenticated, SalesHODOnly]
 
     def get(self, request):
-        visits = ClientVisit.objects.select_related("owner", "approved_by", "checked_out_by").prefetch_related("attendees", "check_ins")
-        return Response(ClientVisitSerializer(visits, many=True).data)
+        visits = ClientVisit.objects.select_related(
+            "owner", "approved_by", "checked_out_by", "scribe_outcome"
+        ).prefetch_related("attendees", "check_ins")
+        return Response(ClientVisitSerializer(visits, many=True, context={"request": request}).data)
 
     def post(self, request, visit_id):
         try:

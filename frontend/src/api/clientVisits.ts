@@ -6,6 +6,27 @@ export interface ClientVisitEmployee {
   employee_id: string;
 }
 
+export interface ClientVisitActionItem {
+  text: string;
+  owner?: string;
+  due?: string;
+}
+
+export interface ClientVisitMeetingOutcome {
+  notes_status: 'DRAFT' | 'APPROVED';
+  has_content: boolean;
+  title: string;
+  summary: string;
+  narrative: string;
+  decisions: string[];
+  action_items: ClientVisitActionItem[];
+  attendees_present: string[];
+  approved_by_name: string;
+  approved_at: string | null;
+  scribe_url: string;
+  updated_at: string;
+}
+
 export interface ClientVisit {
   id: number;
   project_management_project_id: number | string | null;
@@ -38,6 +59,7 @@ export interface ClientVisit {
   checked_out_by_name: string | null;
   meeting_outcome: 'INTERESTED' | 'NOT_INTERESTED' | '';
   meeting_notes: string;
+  scribe_outcome: ClientVisitMeetingOutcome | null;
   salespie_sync_status: '' | 'PENDING' | 'SYNCING' | 'SYNCED' | 'FAILED';
   salespie_sync_error: string;
   salespie_account_id: number | null;

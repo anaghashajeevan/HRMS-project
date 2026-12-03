@@ -57,6 +57,37 @@ class ClientVisit(models.Model):
         return f"{self.customer_company} — {self.meeting_date} ({self.owner})"
 
 
+class ClientVisitMeetingOutcome(models.Model):
+    NOTES_DRAFT = "DRAFT"        # notes started / being revised in Scribe
+    NOTES_APPROVED = "APPROVED"  # approved in Scribe, content is final
+    NOTES_STATUS_CHOICES = [(NOTES_DRAFT, "Draft"), (NOTES_APPROVED, "Approved")]
+
+    visit = models.OneToOneField(ClientVisit, on_delete=models.CASCADE, related_name="scribe_outcome")
+    scribe_meeting_id = models.CharField(max_length=50)
+    scribe_url = models.URLField(max_length=500, blank=True)
+    notes_status = models.CharField(max_length=10, choices=NOTES_STATUS_CHOICES, default=NOTES_DRAFT)
+
+    title = models.CharField(max_length=255, blank=True)
+    summary = models.TextField(blank=True)
+    narrative = models.TextField(blank=True)
+    decisions = models.JSONField(default=list, blank=True)          # list[str]
+    action_items = models.JSONField(default=list, blank=True)       # list[{"text","owner","due"}]
+    attendees_present = models.JSONField(default=list, blank=True)  # list[str]
+    overall_confidence = models.FloatField(null=True, blank=True)
+
+    approved_by_name = models.CharField(max_length=255, blank=True)
+    approved_by_email = models.CharField(max_length=255, blank=True)
+    approved_at = models.DateTimeField(null=True, blank=True)       # Scribe approval time
+    has_content = models.BooleanField(default=False)                # True once any APPROVED push landed
+
+    raw_payload = models.JSONField(default=dict, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    def __str__(self):
+        return f"Outcome for visit {self.visit_id} ({self.notes_status})"
+
+
 class ClientVisitCheckIn(models.Model):
     visit = models.ForeignKey(ClientVisit, on_delete=models.CASCADE, related_name="check_ins")
     employee = models.ForeignKey(Employee, on_delete=models.CASCADE, related_name="client_visit_check_ins")

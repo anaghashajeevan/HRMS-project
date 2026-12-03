@@ -650,3 +650,6 @@ mimetypes.add_type('application/pdf', '.pdf', True)
 
 PROJECT_MANAGEMENT_API_URL = os.environ.get("PROJECT_MANAGEMENT_API_URL", "").rstrip("/")
 PROJECT_MANAGEMENT_API_TOKEN = os.environ.get("PROJECT_MANAGEMENT_API_TOKEN", "")
+
+# Scribe (meeting-notes) integration — service-to-service token.
+SCRIBE_INTEGRATION_TOKEN = os.getenv("SCRIBE_INTEGRATION_TOKEN", "").strip()
