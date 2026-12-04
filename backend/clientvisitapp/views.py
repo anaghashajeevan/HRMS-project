@@ -15,12 +15,26 @@ from urllib.parse import parse_qs, unquote, urlencode, urljoin, urlparse
 from urllib.error import URLError
 from urllib.request import Request, build_opener
 import json
+from datetime import date, timedelta
 
 from HRMSapp.models import Employee, Notification
-from .models import ClientVisit, ClientVisitCheckIn, SalesActivity, SalesActivityTarget
+from .models import ClientVisit, ClientVisitCheckIn, SalesActivity
 from .serializers import ClientVisitSerializer
 
 logger = logging.getLogger(__name__)
+
+STATIC_SALES_DAILY_TARGETS = (
+    ("new_companies_identified", "New companies identified", "20", "new_companies_identified"),
+    ("customer_visits", "New company visits", "4–5", "customer_visits"),
+    ("decision_maker_meetings", "Decision-maker meetings", "3–4", "decision_maker_meetings"),
+    ("new_decision_maker_contact", "New contacts", "6–8", "new_decision_maker_contact"),
+    ("telecalling", "Telecalls", "10", "telecalling"),
+    ("product_presentations", "Product presentations", "2", "product_presentations"),
+    ("qualified_leads", "Qualified leads", "1–2", "qualified_leads"),
+    ("demos_scheduled", "Technical demonstrations scheduled", "1", "demos_scheduled"),
+    ("quotations", "RFQ opportunities", "1–2", "quotations"),
+    ("follow_ups", "Same-day CRM updates", "20%", "follow_ups"),
+)
 
 
 def employee_is_sales(employee):
@@ -364,77 +378,77 @@ class SalesActivityAPIView(APIView):
             return Response({"detail": "Your account is not linked to an employee profile."}, status=400)
         today = timezone.localdate()
         if is_admin or is_sales_hod:
+            period = request.query_params.get("period", "today")
+            selected_date = request.query_params.get("date")
+            if period == "yesterday":
+                date_from = date_to = today - timedelta(days=1)
+            elif period == "week":
+                date_from, date_to = today - timedelta(days=today.weekday()), today
+            elif period == "month":
+                date_from, date_to = today.replace(day=1), today
+            elif period == "date":
+                try:
+                    date_from = date_to = date.fromisoformat(selected_date or "")
+                except ValueError:
+                    return Response({"date": "Choose a valid date in YYYY-MM-DD format."}, status=400)
+            elif period == "today":
+                date_from = date_to = today
+            else:
+                return Response({"period": "Choose today, yesterday, week, month, or date."}, status=400)
             sales_employees = [item for item in Employee.objects.filter(
                 is_deleted=False, status__in=["ACTIVE", "PROBATION", "NOTICE_PERIOD"]
             ).select_related("department", "structure_location", "user_account").order_by("first_name", "last_name") if employee_is_sales(item)]
-            team = [self._employee_dashboard(item, today) for item in sales_employees]
-            return Response({"view": "hod", "date": today.isoformat(), "team": team})
+            team = [self._employee_dashboard(item, date_from, date_to) for item in sales_employees]
+            return Response({"view": "hod", "date_from": date_from.isoformat(), "date_to": date_to.isoformat(), "period": period, "team": team})
 
-        return Response({"view": "employee", **self._employee_dashboard(employee, today)})
+        return Response({"view": "employee", "date_from": today.isoformat(), "date_to": today.isoformat(), **self._employee_dashboard(employee, today, today)})
 
-    def _employee_dashboard(self, employee, today):
+    def _employee_dashboard(self, employee, date_from, date_to):
         participant_visits = ClientVisit.objects.filter(Q(owner=employee) | Q(attendees=employee)).distinct()
         completed_visits = participant_visits.filter(status=ClientVisit.STATUS_APPROVED, checked_out_at__isnull=False).order_by("-meeting_date", "-start_time")
-        activities = SalesActivity.objects.filter(employee=employee, created_at__date=today).select_related("visit")
+        activities = SalesActivity.objects.filter(employee=employee, created_at__date__range=(date_from, date_to)).select_related("visit", "visit__owner").prefetch_related("visit__attendees")
         actuals = {row["action_category"]: row["count"] for row in activities.exclude(action_category="").values("action_category").annotate(count=Count("id"))}
-        targets = {item.action_category: item.target for item in SalesActivityTarget.objects.filter(employee=employee, target_date=today)}
-        todays_visits = completed_visits.filter(checked_out_at__date=today)
-        prospect_count = todays_visits.filter(meeting_outcome=ClientVisit.MEETING_INTERESTED).values("customer_company").distinct().count()
+        # The dashboard's selected date describes the visit activity date. A visit
+        # may be checked out later (or after midnight), so checkout time must not
+        # decide which day's visit appears in these status cards.
+        period_visits = completed_visits.filter(meeting_date__range=(date_from, date_to))
+        prospect_count = period_visits.filter(meeting_outcome=ClientVisit.MEETING_INTERESTED).values("customer_company").distinct().count()
         rows = [{
-            "category": key, "label": label, "target": targets.get(key, 0), "actual": actuals.get(key, 0),
-        } for key, label in SalesActivity.ACTION_CHOICES]
+            "category": category,
+            "label": label,
+            "target": target,
+            "actual": actuals.get(actual_key, 0),
+        } for category, label, target, actual_key in STATIC_SALES_DAILY_TARGETS]
         return {
+            "date_from": date_from.isoformat(),
+            "date_to": date_to.isoformat(),
             "employee": {"id": str(employee.id), "name": employee.full_name, "employee_id": employee.employee_id},
             "visits": [{"id": item.id, "customer_company": item.customer_company, "meeting_date": item.meeting_date.isoformat(), "agenda": item.agenda} for item in completed_visits],
-            "activities": [{"id": item.id, "visit_id": item.visit_id, "customer_company": item.visit.customer_company, "business": item.business, "requirement": item.requirement, "next_action": item.next_action, "action_category": item.action_category, "due_date": item.due_date, "created_at": item.created_at.isoformat()} for item in activities],
-            "summary": {"new_prospects": prospect_count, "unique_visits": todays_visits.values("id").distinct().count(), "dojo_leads": actuals.get("qualified_leads", 0), "order_value": None},
+            "activities": [{
+                "id": item.id, "visit_id": item.visit_id, "customer_company": item.visit.customer_company,
+                "business": item.business, "requirement": item.requirement, "next_action": item.next_action,
+                "action_category": item.action_category, "due_date": item.due_date, "created_at": item.created_at.isoformat(),
+                "meeting": {
+                    "meeting_date": item.visit.meeting_date.isoformat(),
+                    "start_time": item.visit.start_time.isoformat(), "end_time": item.visit.end_time.isoformat(),
+                    "customer_address": item.visit.customer_address, "customer_location": item.visit.customer_location,
+                    "meeting_with": item.visit.meeting_with, "meeting_contact": item.visit.meeting_contact,
+                    "agenda": item.visit.agenda, "notes": item.visit.notes,
+                    "status": item.visit.status, "outcome": item.visit.meeting_outcome,
+                    "meeting_notes": item.visit.meeting_notes,
+                    "owner": item.visit.owner.full_name,
+                    "attendees": [person.full_name for person in item.visit.attendees.all()],
+                    "checked_out_at": item.visit.checked_out_at.isoformat() if item.visit.checked_out_at else None,
+                },
+            } for item in activities],
+            "summary": {"new_prospects": prospect_count, "unique_visits": period_visits.values("id").distinct().count(), "dojo_leads": actuals.get("qualified_leads", 0), "order_value": None},
             "rows": rows,
         }
 
     def post(self, request):
         employee = getattr(request.user, "employee", None)
         if "target" in request.data:
-            category = str(request.data.get("action_category", ""))
-            if category not in dict(SalesActivity.ACTION_CHOICES):
-                return Response({"action_category": "Choose a listed activity category."}, status=400)
-            actor_is_admin = request.user.has_role("SYSTEM_ADMIN") or request.user.has_role("HR_ADMIN")
-            actor_is_sales_hod = request.user.has_role("HOD")
-            target_employee = employee
-            target_employee_id = request.data.get("employee_id")
-            if employee is None and not target_employee_id:
-                return Response({"employee_id": "Select the Sales employee whose target you are setting."}, status=400)
-            if target_employee_id:
-                if not (actor_is_admin or actor_is_sales_hod):
-                    return Response({"detail": "Only an Admin or Sales HOD can set employee targets."}, status=403)
-                try:
-                    target_employee = Employee.objects.get(pk=target_employee_id, is_deleted=False)
-                except (Employee.DoesNotExist, ValueError, TypeError):
-                    return Response({"employee_id": "Employee not found."}, status=404)
-                if not employee_is_sales(target_employee):
-                    return Response({"employee_id": "Targets can only be set for Sales employees."}, status=400)
-            elif not (actor_is_admin or actor_is_sales_hod):
-                return Response({"detail": "Only an Admin or Sales HOD can set daily targets."}, status=403)
-            try:
-                target = int(request.data["target"])
-                if target < 0:
-                    raise ValueError
-            except (TypeError, ValueError):
-                return Response({"target": "Target must be zero or a positive whole number."}, status=400)
-            item = SalesActivityTarget.objects.filter(
-                employee=target_employee, action_category=category, target_date=timezone.localdate()
-            ).first()
-            changed = item is None or item.target != target
-            if item is None:
-                item = SalesActivityTarget.objects.create(
-                    employee=target_employee, action_category=category,
-                    target_date=timezone.localdate(), target=target,
-                )
-            elif changed:
-                item.target = target
-                item.save(update_fields=["target"])
-            if changed:
-                Notification.objects.create(recipient=target_employee, notification_type="SYSTEM", title="Daily sales target updated", message=f"Your target for {dict(SalesActivity.ACTION_CHOICES)[category]} is {target} for today.", link="/client-visits", metadata={"module": "sales_activity", "action_category": category, "target": target})
-            return Response({"employee_id": str(target_employee.id), "action_category": item.action_category, "target": item.target})
+            return Response({"detail": "Daily sales targets are fixed and cannot be edited."}, status=403)
 
         if employee is None:
             return Response({"detail": "Your account is not linked to an employee profile."}, status=400)

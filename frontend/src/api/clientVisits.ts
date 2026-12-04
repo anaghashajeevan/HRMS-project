@@ -77,24 +77,29 @@ export interface ClientVisitLocationStatus {
 }
 
 export interface SalesActivityEmployeeDashboard {
+  date_from: string;
+  date_to: string;
   employee: { id: string; name: string; employee_id: string };
   visits: Array<{ id: number; customer_company: string; meeting_date: string; agenda: string }>;
-  activities: Array<{ id: number; visit_id: number; customer_company: string; business: string; requirement: string; next_action: string; action_category: string; due_date: string; created_at: string }>;
+  activities: Array<{ id: number; visit_id: number; customer_company: string; business: string; requirement: string; next_action: string; action_category: string; due_date: string; created_at: string; meeting: { meeting_date: string; start_time: string; end_time: string; customer_address: string; customer_location: string; meeting_with: string; meeting_contact: string; agenda: string; notes: string; status: string; outcome: string; meeting_notes: string; owner: string; attendees: string[]; checked_out_at: string | null } }>;
   summary: { new_prospects: number; unique_visits: number; dojo_leads: number; order_value: number | null };
-  rows: Array<{ category: string; label: string; target: number; actual: number }>;
+  rows: Array<{ category: string; label: string; target: string; actual: number }>;
 }
 
+export type SalesActivityPeriod = 'today' | 'yesterday' | 'week' | 'month' | 'date';
+export type SalesActivityFilters = { period?: SalesActivityPeriod; date?: string };
+
 export type SalesActivityDashboard =
-  | ({ view: 'employee'; date: string } & SalesActivityEmployeeDashboard)
-  | { view: 'hod'; date: string; team: SalesActivityEmployeeDashboard[] };
+  | ({ view: 'employee' } & SalesActivityEmployeeDashboard)
+  | ({ view: 'hod'; period: SalesActivityPeriod } & Pick<SalesActivityEmployeeDashboard, 'date_from' | 'date_to'> & { team: SalesActivityEmployeeDashboard[] });
 
 const BASE = '/client-visits/';
 
 export const clientVisitsApi = {
   options: async (): Promise<{ employees: ClientVisitEmployee[] }> =>
     (await api.get(`${BASE}options/`)).data,
-  salesActivity: async (): Promise<SalesActivityDashboard> =>
-    (await api.get(`${BASE}sales-activity/`)).data,
+  salesActivity: async (filters?: SalesActivityFilters): Promise<SalesActivityDashboard> =>
+    (await api.get(`${BASE}sales-activity/`, { params: filters })).data,
   saveSalesActivity: async (payload: Record<string, unknown>) =>
     (await api.post(`${BASE}sales-activity/`, payload)).data,
   list: async (): Promise<ClientVisit[]> => {

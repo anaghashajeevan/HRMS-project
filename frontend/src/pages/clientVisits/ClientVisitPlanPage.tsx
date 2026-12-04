@@ -3,7 +3,7 @@ import { Activity, AlertTriangle, CalendarDays, Check, CheckCircle2, ChevronLeft
 import toast from 'react-hot-toast';
 import Sidebar from '../../components/Sidebar';
 import Topbar from '../../components/Topbar';
-import { clientVisitsApi, type ClientVisit, type ClientVisitEmployee, type ClientVisitLocationStatus, type SalesActivityDashboard, type SalesActivityEmployeeDashboard } from '../../api/clientVisits';
+import { clientVisitsApi, type ClientVisit, type ClientVisitEmployee, type ClientVisitLocationStatus, type SalesActivityDashboard, type SalesActivityEmployeeDashboard, type SalesActivityPeriod } from '../../api/clientVisits';
 import { useAuth } from '../../context/AuthContext';
 import { MeetingOutcomePanel, NotesBadge } from './MeetingOutcome';
 import VisitMap, { type VisitMapPerson } from './VisitMap';
@@ -12,10 +12,11 @@ import { MISMATCH_METERS, formatDateTime, formatDistance } from './geoFormat';
 const initialForm = { company: '', address: '', location: '', meeting_with: '', meeting_contact: '', date: '', start: '', end: '', agenda: '', notes: '', attendees: [] as string[] };
 const weekdayLabels = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const salesActions = [
-  ['customer_visits', 'Customer visits'], ['decision_maker_meetings', 'Decision maker meetings'],
-  ['new_decision_maker_contact', 'New decision maker contact'], ['telecalling', 'Telecalling'],
-  ['product_presentations', 'Product presentations'], ['qualified_leads', 'Qualified leads'],
-  ['demos_scheduled', 'Demos scheduled'], ['quotations', 'Quotations'], ['follow_ups', 'Follow ups'],
+  ['new_companies_identified', 'New companies identified'], ['customer_visits', 'New company visits'],
+  ['decision_maker_meetings', 'Decision-maker meetings'], ['new_decision_maker_contact', 'New contacts'],
+  ['telecalling', 'Telecalls'], ['product_presentations', 'Product presentations'],
+  ['qualified_leads', 'Qualified leads'], ['demos_scheduled', 'Technical demonstrations scheduled'],
+  ['quotations', 'RFQ opportunities'], ['follow_ups', 'Same-day CRM updates'],
 ] as const;
 const phoneCountries = [
   { region: 'IN', label: 'India', dial: '+91' }, { region: 'US', label: 'United States', dial: '+1' },
@@ -42,33 +43,15 @@ function localDateKey(date: Date) {
   return `${year}-${month}-${day}`;
 }
 
-function SalesDailyTargetRow({ employee, row, onSaveTarget }: {
-  employee: SalesActivityEmployeeDashboard['employee'];
+function SalesDailyTargetRow({ row }: {
   row: SalesActivityEmployeeDashboard['rows'][number];
-  onSaveTarget: (category: string, target: number, employeeId: string) => Promise<boolean>;
 }) {
-  const [targetValue, setTargetValue] = useState(String(row.target));
-  const [saving, setSaving] = useState(false);
-  useEffect(() => setTargetValue(String(row.target)), [row.target]);
-
-  const save = async () => {
-    const target = Number(targetValue);
-    if (!Number.isInteger(target) || target < 0) {
-      toast.error('Enter a whole number zero or greater');
-      return;
-    }
-    if (target === row.target) return;
-    setSaving(true);
-    try { await onSaveTarget(row.category, target, employee.id); }
-    finally { setSaving(false); }
-  };
-
-  return <tr className="border-t border-slate-100"><td className="px-4 py-3 font-medium text-slate-700">{row.label}</td><td className="px-4 py-3"><div className="flex items-center gap-2"><input aria-label={`${employee.name} ${row.label} target`} type="number" min="0" step="1" value={targetValue} onChange={(event) => setTargetValue(event.target.value)} className="w-24 rounded-lg border border-slate-300 px-2 py-1.5" /><button type="button" disabled={saving || Number(targetValue) === row.target} onClick={() => void save()} className="inline-flex items-center gap-1 rounded-lg bg-indigo-700 px-3 py-1.5 text-xs font-bold text-white hover:bg-indigo-800 disabled:cursor-not-allowed disabled:bg-slate-300"><Save className="h-3.5 w-3.5" />{saving ? 'Saving…' : 'Save'}</button></div></td><td className="px-4 py-3 font-bold text-indigo-800">{row.actual}</td></tr>;
+  return <tr className="border-t border-slate-100"><td className="px-4 py-3 font-medium text-slate-700">{row.label}</td><td className="px-4 py-3 font-medium text-slate-700">{row.target}</td><td className="px-4 py-3 font-bold text-indigo-800">{row.actual}</td></tr>;
 }
 
-function SalesHodDailyDashboard({ dashboard, onSaveTarget }: {
+function SalesHodDailyDashboard({ dashboard, onFilterChange }: {
   dashboard: Extract<SalesActivityDashboard, { view: 'hod' }>;
-  onSaveTarget: (category: string, target: number, employeeId: string) => Promise<boolean>;
+  onFilterChange: (period: SalesActivityPeriod, date: string) => void;
 }) {
   const [selectedEmployeeId, setSelectedEmployeeId] = useState('');
   const selectedEmployee: SalesActivityEmployeeDashboard | undefined = dashboard.team.find((item) => item.employee.id === selectedEmployeeId) || dashboard.team[0];
@@ -76,28 +59,27 @@ function SalesHodDailyDashboard({ dashboard, onSaveTarget }: {
     prospects: result.prospects + member.summary.new_prospects,
     visits: result.visits + member.summary.unique_visits,
     leads: result.leads + member.summary.dojo_leads,
-    targets: result.targets + member.rows.reduce((sum, row) => sum + row.target, 0),
-    actuals: result.actuals + member.rows.reduce((sum, row) => sum + row.actual, 0),
-  }), { prospects: 0, visits: 0, leads: 0, targets: 0, actuals: 0 });
+        actuals: result.actuals + member.rows.reduce((sum, row) => sum + row.actual, 0),
+  }), { prospects: 0, visits: 0, leads: 0, actuals: 0 });
 
   return <div className="space-y-5">
-    <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
-      {[["New prospects", totals.prospects], ["Unique visits", totals.visits], ["Dojo leads", totals.leads], ["Daily targets", totals.targets], ["Actuals", totals.actuals]].map(([label, value]) => <div key={String(label)} className="rounded-2xl border border-indigo-100 bg-white p-4 shadow-sm"><p className="text-xs font-semibold uppercase tracking-wide text-slate-500">{label}</p><p className="mt-2 text-2xl font-bold text-indigo-950">{value}</p></div>)}
+    <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      {[["New prospects", totals.prospects], ["Unique visits", totals.visits], ["Dojo leads", totals.leads], ["Actuals", totals.actuals]].map(([label, value]) => <div key={String(label)} className="rounded-2xl border border-indigo-100 bg-white p-4 shadow-sm"><p className="text-xs font-semibold uppercase tracking-wide text-slate-500">{label}</p><p className="mt-2 text-2xl font-bold text-indigo-950">{value}</p></div>)}
     </div>
     <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
       <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-100 p-4 sm:p-5">
-        <div><h3 className="font-bold text-slate-900">Employee daily performance</h3><p className="mt-1 text-sm text-slate-500">{dashboard.date} · {dashboard.team.length} Sales employees</p></div>
-        <label className="w-full text-sm font-semibold text-slate-700 sm:w-72">Select employee
+        <div><h3 className="font-bold text-slate-900">Employee performance</h3><p className="mt-1 text-sm text-slate-500">{dashboard.date_from === dashboard.date_to ? dashboard.date_from : `${dashboard.date_from} to ${dashboard.date_to}`} · {dashboard.team.length} Sales employees</p></div>
+        <div className="flex flex-wrap items-end gap-3"><label className="text-sm font-semibold text-slate-700">Show<select value={dashboard.period} onChange={(event) => onFilterChange(event.target.value as SalesActivityPeriod, dashboard.date_from)} className="mt-1.5 block rounded-xl border border-slate-300 bg-white p-3 font-normal"><option value="today">Today</option><option value="yesterday">Yesterday</option><option value="week">This week</option><option value="month">This month</option><option value="date">Choose date</option></select></label>{dashboard.period === 'date' && <label className="text-sm font-semibold text-slate-700">Activity date<input type="date" value={dashboard.date_from} onChange={(event) => onFilterChange('date', event.target.value)} className="mt-1.5 block rounded-xl border border-slate-300 bg-white p-3 font-normal" /></label>}<label className="w-full text-sm font-semibold text-slate-700 sm:w-72">Select employee
           <select value={selectedEmployee?.employee.id || ''} onChange={(event) => setSelectedEmployeeId(event.target.value)} className="mt-1.5 w-full rounded-xl border border-slate-300 bg-white p-3">
             {dashboard.team.length === 0 && <option value="">No Sales employees found</option>}
             {dashboard.team.map((member) => <option key={member.employee.id} value={member.employee.id}>{member.employee.name} · {member.employee.employee_id}</option>)}
           </select>
-        </label>
+        </label></div>
       </div>
       {!selectedEmployee ? <p className="p-6 text-sm text-slate-500">No Sales employee data is available for today.</p> : <>
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 bg-slate-50 px-4 py-3"><div><h4 className="font-bold text-slate-900">{selectedEmployee.employee.name}</h4><p className="text-xs text-slate-500">{selectedEmployee.employee.employee_id} · {selectedEmployee.summary.unique_visits} visits · {selectedEmployee.activities.length} saved updates</p></div><p className="text-xs font-semibold text-indigo-700">Only daily targets can be edited here</p></div>
-        <div className="overflow-x-auto"><table className="w-full min-w-[520px] text-left text-sm"><thead className="bg-white text-xs uppercase text-slate-500"><tr><th className="px-4 py-3">Daily activity</th><th className="px-4 py-3">Target</th><th className="px-4 py-3">Actual</th></tr></thead><tbody>{selectedEmployee.rows.map((row) => <SalesDailyTargetRow key={row.category} employee={selectedEmployee.employee} row={row} onSaveTarget={onSaveTarget} />)}</tbody></table></div>
-        <div className="border-t border-slate-100 p-4 sm:p-5"><h4 className="mb-3 font-bold text-slate-900">Latest saved updates</h4>{selectedEmployee.activities.length === 0 ? <p className="rounded-xl border border-dashed border-slate-300 p-4 text-sm text-slate-500">No activity updates have been submitted today.</p> : <div className="space-y-3">{selectedEmployee.activities.map((item) => <article key={item.id} className="rounded-xl bg-slate-50 p-3 text-sm"><div className="flex flex-wrap justify-between gap-2"><strong>{item.customer_company} · {item.next_action}</strong><span className="text-xs text-slate-500">{item.due_date ? `Due ${item.due_date}` : new Date(item.created_at).toLocaleTimeString()}</span></div><p className="mt-1 text-slate-600">{item.business || 'Meeting follow-up'}{item.requirement ? ` · Requirement: ${item.requirement}` : ''}</p></article>)}</div>}</div>
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 bg-slate-50 px-4 py-3"><div><h4 className="font-bold text-slate-900">{selectedEmployee.employee.name}</h4><p className="text-xs text-slate-500">{selectedEmployee.employee.employee_id} · {selectedEmployee.summary.unique_visits} visits · {selectedEmployee.activities.length} saved updates</p></div><p className="text-xs font-semibold text-indigo-700">Fixed daily targets</p></div>
+        <div className="overflow-x-auto"><table className="w-full min-w-[520px] text-left text-sm"><thead className="bg-white text-xs uppercase text-slate-500"><tr><th className="px-4 py-3">Daily activity</th><th className="px-4 py-3">Target</th><th className="px-4 py-3">Actual</th></tr></thead><tbody>{selectedEmployee.rows.map((row) => <SalesDailyTargetRow key={row.category} row={row} />)}</tbody></table></div>
+        <div className="border-t border-slate-100 p-4 sm:p-5"><h4 className="mb-3 font-bold text-slate-900">Latest saved updates</h4>{selectedEmployee.activities.length === 0 ? <p className="rounded-xl border border-dashed border-slate-300 p-4 text-sm text-slate-500">No activity updates are available for this period.</p> : <div className="space-y-3">{selectedEmployee.activities.map((item) => <details key={item.id} className="group rounded-xl border border-slate-200 bg-white text-sm"><summary className="flex cursor-pointer list-none flex-wrap items-center justify-between gap-2 rounded-xl bg-slate-50 p-3 font-semibold text-slate-800"><span>{item.customer_company} · {item.next_action}</span><span className="inline-flex items-center rounded-lg border border-indigo-300 bg-indigo-50 px-2.5 py-1 text-xs font-bold text-indigo-800 transition group-hover:border-indigo-500 group-hover:bg-indigo-100 group-open:bg-indigo-100">{new Date(item.created_at).toLocaleString()} · View meeting details</span></summary><div className="grid gap-3 border-t border-slate-100 p-4 sm:grid-cols-2"><div><p className="text-xs font-semibold uppercase text-slate-500">Saved activity</p><p className="mt-1"><strong>Action:</strong> {item.next_action}</p><p><strong>Business:</strong> {item.business || '—'}</p><p><strong>Requirement:</strong> {item.requirement || '—'}</p><p><strong>Due:</strong> {item.due_date || '—'}</p></div><div><p className="text-xs font-semibold uppercase text-slate-500">Meeting details</p><p className="mt-1"><strong>Date:</strong> {item.meeting.meeting_date} · {item.meeting.start_time}–{item.meeting.end_time}</p><p><strong>Contact:</strong> {item.meeting.meeting_with || '—'} {item.meeting.meeting_contact ? `(${item.meeting.meeting_contact})` : ''}</p><p><strong>Address:</strong> {item.meeting.customer_address || '—'}</p><p><strong>Location:</strong> {item.meeting.customer_location || '—'}</p><p><strong>Owner:</strong> {item.meeting.owner}</p><p><strong>Attendees:</strong> {item.meeting.attendees.join(', ') || '—'}</p><p><strong>Outcome:</strong> {item.meeting.outcome || '—'}</p><p><strong>Meeting notes:</strong> {item.meeting.meeting_notes || item.meeting.notes || '—'}</p><p><strong>Agenda:</strong> {item.meeting.agenda || '—'}</p></div></div></details>)}</div>}</div>
       </>}
     </section>
   </div>;
@@ -109,6 +91,8 @@ export default function ClientVisitPlanPage() {
   const [visits, setVisits] = useState<ClientVisit[]>([]);
   const [salesDashboardOpen, setSalesDashboardOpen] = useState(false);
   const [salesDashboard, setSalesDashboard] = useState<SalesActivityDashboard | null>(null);
+  const [salesActivityPeriod, setSalesActivityPeriod] = useState<SalesActivityPeriod>('today');
+  const [salesActivityDate, setSalesActivityDate] = useState(() => localDateKey(new Date()));
   const [salesActivitySaving, setSalesActivitySaving] = useState(false);
   const [salesActivityForm, setSalesActivityForm] = useState({ visit_id: '', business: '', requirement: '', action_category: 'customer_visits', next_action: 'Customer visits', due_date: '' });
   const [form, setForm] = useState(initialForm);
@@ -227,8 +211,21 @@ export default function ClientVisitPlanPage() {
 
   const openSalesDashboard = async () => {
     setSalesDashboardOpen(true);
-    try { setSalesDashboard(await clientVisitsApi.salesActivity()); }
+    setSalesDashboard(null);
+    setSalesActivityPeriod('today');
+    const today = localDateKey(new Date());
+    setSalesActivityDate(today);
+    try { setSalesDashboard(await clientVisitsApi.salesActivity({ period: 'today' })); }
     catch (error: any) { toast.error(error?.response?.data?.detail || 'Could not load sales activity'); }
+  };
+
+  const changeSalesActivityPeriod = async (period: SalesActivityPeriod, date: string) => {
+    setSalesActivityPeriod(period);
+    if (period === 'date' && !date) return;
+    if (period === 'date') setSalesActivityDate(date);
+    setSalesDashboard(null);
+    try { setSalesDashboard(await clientVisitsApi.salesActivity({ period, date: period === 'date' ? date : undefined })); }
+    catch (error: any) { toast.error(error?.response?.data?.detail || error?.response?.data?.date || 'Could not load sales activity'); }
   };
 
   const saveSalesActivity = async (event: FormEvent) => {
@@ -237,23 +234,11 @@ export default function ClientVisitPlanPage() {
     setSalesActivitySaving(true);
     try {
       await clientVisitsApi.saveSalesActivity({ ...salesActivityForm, visit_id: Number(salesActivityForm.visit_id) });
-      setSalesDashboard(await clientVisitsApi.salesActivity());
+      setSalesDashboard(await clientVisitsApi.salesActivity({ period: salesActivityPeriod, date: salesActivityPeriod === 'date' ? salesActivityDate : undefined }));
       setSalesActivityForm((current) => ({ ...current, requirement: '', next_action: current.action_category ? salesActions.find(([key]) => key === current.action_category)?.[1] || current.next_action : current.next_action, due_date: '' }));
       toast.success('Sales activity saved');
     } catch (error: any) { toast.error(error?.response?.data?.detail || error?.response?.data?.visit_id || 'Could not save sales activity'); }
     finally { setSalesActivitySaving(false); }
-  };
-
-  const saveSalesTarget = async (action_category: string, target: number, employee_id?: string) => {
-    try {
-      await clientVisitsApi.saveSalesActivity({ action_category, target, ...(employee_id ? { employee_id } : {}) });
-      setSalesDashboard(await clientVisitsApi.salesActivity());
-      toast.success('Daily target saved');
-      return true;
-    } catch (error: any) {
-      toast.error(error?.response?.data?.target || error?.response?.data?.detail || 'Could not save target');
-      return false;
-    }
   };
 
   const decideApproval = async (visit: ClientVisit, action: 'approve' | 'reject') => {
@@ -426,7 +411,7 @@ export default function ClientVisitPlanPage() {
           <section role="dialog" aria-modal="true" aria-labelledby="sales-activity-title" className="client-visit-plan-enter relative flex max-h-[92vh] w-full max-w-6xl flex-col overflow-hidden rounded-3xl bg-slate-50 shadow-2xl">
             <header className="flex items-center justify-between gap-4 bg-gradient-to-r from-indigo-950 via-indigo-800 to-violet-700 px-5 py-5 text-white sm:px-7"><div><p className="text-xs font-bold uppercase tracking-[0.18em] text-indigo-200">Sales performance</p><h2 id="sales-activity-title" className="mt-1 text-xl font-bold sm:text-2xl">{salesDashboard?.view === 'hod' ? 'Daily Targets' : 'Sales Activity Dashboard'}</h2><p className="mt-1 text-sm text-indigo-100/80">{salesDashboard?.view === 'hod' ? 'Set daily targets and review each Sales employee’s submitted activity.' : 'Record follow-up actions from completed client meetings.'}</p></div><button type="button" aria-label="Close dashboard" onClick={() => setSalesDashboardOpen(false)} className="rounded-xl p-2 text-white/80 hover:bg-white/10"><X className="h-5 w-5" /></button></header>
             <div className="flex-1 space-y-6 overflow-y-auto p-4 sm:p-6">
-              {!salesDashboard ? <div className="flex min-h-32 items-center justify-center"><Loader2 className="h-7 w-7 animate-spin text-indigo-600" /></div> : salesDashboard.view === 'hod' ? <SalesHodDailyDashboard dashboard={salesDashboard} onSaveTarget={saveSalesTarget} /> : <>
+              {!salesDashboard ? <div className="flex min-h-32 items-center justify-center"><Loader2 className="h-7 w-7 animate-spin text-indigo-600" /></div> : salesDashboard.view === 'hod' ? <SalesHodDailyDashboard dashboard={salesDashboard} onFilterChange={(period, date) => void changeSalesActivityPeriod(period, date)} /> : <>
                 <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
                   {[["New prospects", salesDashboard.summary.new_prospects], ["Unique visits", salesDashboard.summary.unique_visits], ["Dojo leads", salesDashboard.summary.dojo_leads], ["Order value", salesDashboard.summary.order_value == null ? "Not tracked" : `₹${salesDashboard.summary.order_value.toLocaleString()}`]].map(([label, value]) => <div key={String(label)} className="rounded-2xl border border-indigo-100 bg-white p-4 shadow-sm"><p className="text-xs font-semibold uppercase tracking-wide text-slate-500">{label}</p><p className="mt-2 text-2xl font-bold text-indigo-950">{value}</p></div>)}
                 </div>

@@ -106,15 +106,16 @@ class ClientVisitCheckIn(models.Model):
 
 class SalesActivity(models.Model):
     ACTION_CHOICES = [
-        ("customer_visits", "Customer visits"),
-        ("decision_maker_meetings", "Decision maker meetings"),
-        ("new_decision_maker_contact", "New decision maker contact"),
-        ("telecalling", "Telecalling"),
+        ("new_companies_identified", "New companies identified"),
+        ("customer_visits", "New company visits"),
+        ("decision_maker_meetings", "Decision-maker meetings"),
+        ("new_decision_maker_contact", "New contacts"),
+        ("telecalling", "Telecalls"),
         ("product_presentations", "Product presentations"),
         ("qualified_leads", "Qualified leads"),
-        ("demos_scheduled", "Demos scheduled"),
-        ("quotations", "Quotations"),
-        ("follow_ups", "Follow ups"),
+        ("demos_scheduled", "Technical demonstrations scheduled"),
+        ("quotations", "RFQ opportunities"),
+        ("follow_ups", "Same-day CRM updates"),
     ]
 
     employee = models.ForeignKey(Employee, on_delete=models.CASCADE, related_name="sales_activities")
