@@ -147,6 +147,9 @@ export default function Topbar() {
   const [open, setOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
   const [passwordModalOpen, setPasswordModalOpen] = useState(false);
+  // The handheld scanner forces a desktop CSS viewport, so a normally-sized
+  // absolute dropdown can extend beyond the physical screen.
+  const isNarrowHandheld = Math.min(window.screen.width, window.screen.height) <= 800;
   
   // Notification States
   const [notifications, setNotifications] = useState<any[]>([]);
@@ -273,7 +276,11 @@ export default function Topbar() {
           </button>
 
           {notifOpen && (
-            <div className="absolute right-0 z-50 mt-2 w-80 rounded-xl border border-gray-200 bg-white py-2 shadow-2xl ring-1 ring-black/5">
+            <div
+              className={isNarrowHandheld
+                ? 'fixed inset-x-2 top-[4.5rem] z-50 rounded-xl border border-gray-200 bg-white py-2 shadow-2xl ring-1 ring-black/5'
+                : 'absolute right-0 z-50 mt-2 w-80 rounded-xl border border-gray-200 bg-white py-2 shadow-2xl ring-1 ring-black/5'}
+            >
               <div className="flex items-center justify-between border-b border-gray-100 px-4 py-2.5">
                 <span className="text-sm font-semibold text-gray-900">Notifications</span>
                 {unreadCount > 0 && (
@@ -286,7 +293,10 @@ export default function Topbar() {
                 )}
               </div>
 
-              <div className="max-h-64 overflow-y-auto">
+              <div
+                className="overflow-y-auto"
+                style={{ maxHeight: isNarrowHandheld ? 'calc(100dvh - 9rem)' : '16rem' }}
+              >
                 {notifications.length === 0 ? (
                   <div className="py-8 text-center text-xs text-gray-400">
                     No notifications yet.

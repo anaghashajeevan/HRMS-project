@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { ArrowDownToLine, CalendarPlus, Check, Clock3, Loader2, Search, Star, UserRound, X } from 'lucide-react';
+import { ArrowDownToLine, CalendarPlus, Check, Clock3, ExternalLink, Loader2, Search, Star, UserRound, X } from 'lucide-react';
 import toast from 'react-hot-toast';
 import Sidebar from '../../components/Sidebar';
 import Topbar from '../../components/Topbar';
@@ -19,6 +19,35 @@ function errorMessage(error: any, fallback: string) {
 function localDateTimeMinimum() {
   const date = new Date(Date.now() - new Date().getTimezoneOffset() * 60000);
   return date.toISOString().slice(0, 16);
+}
+
+function MeetingDetails({ value }: { value: string }) {
+  // Accept either a pasted URL or Markdown copied from a chat/email.
+  const markdownUrl = value.match(/\]\((https?:\/\/[^\s)]+)\)/i)?.[1];
+  const plainUrl = value.match(/https?:\/\/[^\s)]+/i)?.[0];
+  const url = markdownUrl || plainUrl;
+
+  if (!url) {
+    return <p className="mt-2 whitespace-pre-wrap text-sm text-gray-600">{value}</p>;
+  }
+
+  const label = /meet\.google\.com/i.test(url) ? 'Join Google Meet' : 'Open meeting link';
+  return (
+    <div className="mt-2 min-w-0">
+      <a
+        href={url}
+        target="_blank"
+        rel="noreferrer"
+        className="inline-flex max-w-full items-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-2 text-sm font-semibold text-white"
+      >
+        <ExternalLink className="h-4 w-4 shrink-0" />
+        {label}
+      </a>
+      <a href={url} target="_blank" rel="noreferrer" className="mt-1.5 block break-all text-xs text-indigo-700 underline">
+        {url}
+      </a>
+    </div>
+  );
 }
 
 export default function CandidateInterviewsPage() {
@@ -199,7 +228,7 @@ export default function CandidateInterviewsPage() {
         <div className="mt-4 space-y-3">{items.map((interview) => {
           const myEvaluation = interview.evaluations.find((evaluation) => evaluation.interviewer === user?.employee?.id);
           const canEvaluate = Boolean(user?.employee?.id && interview.interviewers.some((interviewer) => interviewer.id === user.employee?.id) && interview.status === 'SCHEDULED' && Date.now() >= new Date(interview.scheduled_at).getTime() && !interview.my_evaluation_id);
-          return <article key={interview.id} className="rounded-lg border border-gray-200 p-4"><div className="flex flex-wrap items-center justify-between gap-3"><div><p className="font-semibold text-gray-800">{interview.round_name} <span className="ml-2 rounded-full bg-gray-100 px-2 py-0.5 text-xs">{interview.status}</span></p><p className="mt-1 flex items-center gap-1 text-sm text-gray-500"><Clock3 className="h-4 w-4" />{new Date(interview.scheduled_at).toLocaleString()} · {interview.duration_minutes} minutes · {interview.scorecard_name}</p><p className="mt-1 text-xs text-gray-500">Interviewers: {interview.interviewers.map((person) => person.full_name).join(', ')}</p>{interview.meeting_details && <p className="mt-1 whitespace-pre-wrap text-sm text-gray-600">{interview.meeting_details}</p>}</div><div className="flex gap-2"><button onClick={() => void downloadResume(interview)} className="inline-flex items-center gap-1 rounded-lg border border-gray-200 px-3 py-2 text-xs font-semibold text-gray-700"><ArrowDownToLine className="h-4 w-4" />Resume</button>{canEvaluate && <button disabled={evaluationId === interview.id} onClick={() => openEvaluation(interview)} className="rounded-lg bg-indigo-600 px-3 py-2 text-xs font-semibold text-white">Submit scorecard</button>}</div></div>
+          return <article key={interview.id} className="rounded-lg border border-gray-200 p-4"><div className="flex flex-wrap items-center justify-between gap-3"><div><p className="font-semibold text-gray-800">{interview.round_name} <span className="ml-2 rounded-full bg-gray-100 px-2 py-0.5 text-xs">{interview.status}</span></p><p className="mt-1 flex items-center gap-1 text-sm text-gray-500"><Clock3 className="h-4 w-4" />{new Date(interview.scheduled_at).toLocaleString()} · {interview.duration_minutes} minutes · {interview.scorecard_name}</p><p className="mt-1 text-xs text-gray-500">Interviewers: {interview.interviewers.map((person) => person.full_name).join(', ')}</p>{interview.meeting_details && <MeetingDetails value={interview.meeting_details} />}</div><div className="flex gap-2"><button onClick={() => void downloadResume(interview)} className="inline-flex items-center gap-1 rounded-lg border border-gray-200 px-3 py-2 text-xs font-semibold text-gray-700"><ArrowDownToLine className="h-4 w-4" />Resume</button>{canEvaluate && <button disabled={evaluationId === interview.id} onClick={() => openEvaluation(interview)} className="rounded-lg bg-indigo-600 px-3 py-2 text-xs font-semibold text-white">Submit scorecard</button>}</div></div>
             {interview.evaluations.length > 0 && <div className="mt-3 grid gap-2 md:grid-cols-2">{interview.evaluations.map((evaluation) => <div key={evaluation.id} className="rounded-md bg-gray-50 p-3 text-xs"><p className="font-semibold text-gray-800">{evaluation.interviewer_name} · {evaluation.recommendation} · Weighted score: {evaluation.weighted_score}/5</p><p className="mt-1 text-gray-600">{evaluation.comments}</p><div className="mt-2 flex flex-wrap gap-2">{Object.entries(evaluation.ratings).map(([label, score]) => { const weight = interview.scorecard_criteria.find((criterion) => criterion.label.trim() === label)?.weight; return <span key={label} className="rounded bg-white px-2 py-1 text-gray-600"><Star className="mr-1 inline h-3 w-3 text-amber-500" />{label}: {score}/5{weight ? ` · ${weight}% weight` : ''}</span>; })}</div></div>)}</div>}
             {myEvaluation && <p className="mt-2 text-xs text-emerald-700">Your evaluation has been submitted.</p>}
           </article>;

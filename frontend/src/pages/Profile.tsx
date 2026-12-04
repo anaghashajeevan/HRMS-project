@@ -131,28 +131,31 @@ export default function ProfilePage() {
   const initials = `${employee.first_name[0]}${employee.last_name[0]}`.toUpperCase();
 
   return (
-    <div className="flex h-screen bg-gray-50">
+    <div className="flex h-screen" style={{ backgroundColor: '#fff1f6' }}>
       <Sidebar />
       <div className="flex flex-1 flex-col overflow-hidden">
         <Topbar />
-        <main className="flex-1 overflow-y-auto p-6">
+        <main className="flex-1 overflow-y-auto p-4 pb-24 sm:p-6" style={{ backgroundColor: '#fff1f6' }}>
           {/* Page Header */}
           <div className="mb-6">
-            <h1 className="text-2xl font-bold text-gray-900">My Profile</h1>
+            <h1 className="text-xl font-bold text-gray-900 sm:text-2xl">My Profile</h1>
             <p className="mt-1 text-sm text-gray-600">
               View and manage your personal information
             </p>
           </div>
 
           {/* Profile Header Card */}
-          <div className="mb-6 rounded-2xl bg-gradient-to-r from-primary-600 to-primary-800 p-6 text-white shadow-lg">
-            <div className="flex flex-wrap items-start justify-between gap-4">
-              <div className="flex items-center gap-4">
-                <div className="flex h-20 w-20 items-center justify-center rounded-full bg-white/20 text-2xl font-bold text-white backdrop-blur">
+          <div
+            className="mb-5 rounded-2xl p-4 text-white shadow-lg sm:p-6"
+            style={{ background: 'linear-gradient(135deg, #2563eb, #1e40af)' }}
+          >
+            <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+              <div className="flex min-w-0 items-center gap-3 sm:gap-4">
+                <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-white/20 text-xl font-bold text-white backdrop-blur sm:h-20 sm:w-20 sm:text-2xl">
                   {initials}
                 </div>
                 <div>
-                  <h2 className="text-2xl font-bold">{employee.full_name}</h2>
+                  <h2 className="truncate text-xl font-bold sm:text-2xl">{employee.full_name}</h2>
                   <p className="mt-1 text-sm text-primary-100">
                     {employee.employee_id}
                     {employee.position && ` • ${employee.position.title}`}
@@ -177,7 +180,7 @@ export default function ProfilePage() {
 
               <button
                 onClick={() => setPasswordModalOpen(true)}
-                className="flex items-center gap-2 rounded-lg bg-white/20 px-4 py-2 text-sm font-semibold text-white backdrop-blur hover:bg-white/30"
+                className="flex w-full items-center justify-center gap-2 rounded-lg bg-white/20 px-4 py-2 text-sm font-semibold text-white backdrop-blur hover:bg-white/30 sm:w-auto"
               >
                 <Key className="h-4 w-4" />
                 Change Password
@@ -186,8 +189,8 @@ export default function ProfilePage() {
           </div>
 
           {/* Info Notice */}
-          <div className="mb-4 rounded-lg border border-blue-200 bg-blue-50 p-3">
-            <p className="flex items-start gap-2 text-sm text-blue-800">
+          <div className="mb-4 rounded-lg border p-3" style={{ backgroundColor: '#eff6ff', borderColor: '#bfdbfe' }}>
+            <p className="flex items-start gap-2 text-sm" style={{ color: '#1e40af' }}>
               <Shield className="mt-0.5 h-4 w-4 flex-shrink-0" />
               <span>
                 You can update your <strong>phone number</strong> and <strong>personal email</strong>.
@@ -198,8 +201,8 @@ export default function ProfilePage() {
 
           {/* Tabs */}
           <div className="rounded-2xl bg-white shadow-sm ring-1 ring-gray-100">
-            <div className="flex items-center justify-between border-b border-gray-200 px-6">
-              <nav className="flex gap-6">
+            <div className="flex items-center justify-between gap-2 border-b border-gray-200 px-4 sm:px-6">
+              <nav className="-mb-px flex min-w-0 flex-1 gap-4 overflow-x-auto whitespace-nowrap sm:gap-6">
                 {[
                   { key: 'personal', label: 'Personal', icon: User },
                   { key: 'employment', label: 'Employment', icon: Briefcase },
@@ -211,7 +214,7 @@ export default function ProfilePage() {
                   <button
                     key={tab.key}
                     onClick={() => setActiveTab(tab.key as TabKey)}
-                    className={`flex items-center gap-2 border-b-2 py-3 text-sm font-medium transition ${
+                    className={`flex shrink-0 items-center gap-2 border-b-2 py-3 text-sm font-medium transition ${
                       activeTab === tab.key
                         ? 'border-primary-600 text-primary-600'
                         : 'border-transparent text-gray-500 hover:text-gray-700'
@@ -227,7 +230,7 @@ export default function ProfilePage() {
               {activeTab === 'personal' && !editMode && (
                 <button
                   onClick={handleStartEdit}
-                  className="flex items-center gap-1.5 rounded-lg border border-gray-300 px-3 py-1.5 text-sm text-gray-700 hover:bg-gray-50"
+                  className="flex shrink-0 items-center gap-1.5 rounded-lg border border-gray-300 px-2.5 py-1.5 text-sm text-gray-700 hover:bg-gray-50"
                 >
                   <Edit2 className="h-3.5 w-3.5" />
                   Edit
@@ -235,7 +238,7 @@ export default function ProfilePage() {
               )}
             </div>
 
-            <div className="p-6">
+            <div className="p-4 sm:p-6">
               {/* PERSONAL TAB */}
               {activeTab === 'personal' && (
                 <>

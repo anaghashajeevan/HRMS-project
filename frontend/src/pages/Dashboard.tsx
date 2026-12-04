@@ -1408,7 +1408,7 @@ function MobileHRMSLauncher({ user, onNavigate }: { user: any; onNavigate: (path
   ];
 
   return (
-    <main className="min-h-screen px-5 pb-28 pt-8 md:hidden" style={{ fontFamily: "'Plus Jakarta Sans', 'Segoe UI', sans-serif", background: 'linear-gradient(180deg, #fff1f6 0%, #ffffff 38%)' }}>
+    <main className="min-h-screen px-5 pb-28 pt-8 md:hidden" style={{ fontFamily: "'Plus Jakarta Sans', 'Segoe UI', sans-serif", backgroundColor: '#fff1f6' }}>
       <div className="mb-7 flex items-center justify-between">
         <div>
           <p className="text-xs font-bold uppercase tracking-[0.18em]" style={{ color: '#db2777' }}>HRMS Portal</p>

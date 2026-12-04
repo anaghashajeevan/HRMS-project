@@ -53,7 +53,7 @@ export default defineConfig({
         name: 'NL Tec HRMS',
         short_name: 'HRMS',
         description: 'Human Resource Management System',
-        theme_color: '#ffffff',
+        theme_color: '#fff1f6',
         background_color: '#ffffff',
         display: 'standalone',
         start_url: '/hrms/',

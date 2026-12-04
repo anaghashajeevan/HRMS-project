@@ -29,3 +29,8 @@
 .nexus-handheld .nexus-signin-card h2 { font-size: 25px; margin-top: 28px; }
 .nexus-handheld .nexus-signin-card > p { margin-bottom: 26px; }
 .nexus-handheld .nexus-copyright { bottom: 16px; }
+
+/* The Client Visit form must stay one column on scanners that force desktop
+   media queries; otherwise its two-column fields overflow the physical view. */
+.client-visits-handheld .cv-form-grid { grid-template-columns: minmax(0, 1fr); }
+.client-visits-handheld .cv-form-grid > .sm\:col-span-2 { grid-column: span 1 / span 1; }
