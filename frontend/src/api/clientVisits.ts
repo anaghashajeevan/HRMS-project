@@ -90,7 +90,7 @@ export type SalesActivityPeriod = 'today' | 'yesterday' | 'week' | 'month' | 'da
 export type SalesActivityFilters = { period?: SalesActivityPeriod; date?: string };
 
 export type SalesActivityDashboard =
-  | ({ view: 'employee' } & SalesActivityEmployeeDashboard)
+  | ({ view: 'employee'; period: SalesActivityPeriod } & SalesActivityEmployeeDashboard)
   | ({ view: 'hod'; period: SalesActivityPeriod } & Pick<SalesActivityEmployeeDashboard, 'date_from' | 'date_to'> & { team: SalesActivityEmployeeDashboard[] });
 
 const BASE = '/client-visits/';

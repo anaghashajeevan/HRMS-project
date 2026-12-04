@@ -377,31 +377,31 @@ class SalesActivityAPIView(APIView):
         if employee is None and not (is_admin or is_sales_hod):
             return Response({"detail": "Your account is not linked to an employee profile."}, status=400)
         today = timezone.localdate()
+        period = request.query_params.get("period", "today")
+        selected_date = request.query_params.get("date")
+        if period == "yesterday":
+            date_from = date_to = today - timedelta(days=1)
+        elif period == "week":
+            date_from, date_to = today - timedelta(days=today.weekday()), today
+        elif period == "month":
+            date_from, date_to = today.replace(day=1), today
+        elif period == "date":
+            try:
+                date_from = date_to = date.fromisoformat(selected_date or "")
+            except ValueError:
+                return Response({"date": "Choose a valid date in YYYY-MM-DD format."}, status=400)
+        elif period == "today":
+            date_from = date_to = today
+        else:
+            return Response({"period": "Choose today, yesterday, week, month, or date."}, status=400)
         if is_admin or is_sales_hod:
-            period = request.query_params.get("period", "today")
-            selected_date = request.query_params.get("date")
-            if period == "yesterday":
-                date_from = date_to = today - timedelta(days=1)
-            elif period == "week":
-                date_from, date_to = today - timedelta(days=today.weekday()), today
-            elif period == "month":
-                date_from, date_to = today.replace(day=1), today
-            elif period == "date":
-                try:
-                    date_from = date_to = date.fromisoformat(selected_date or "")
-                except ValueError:
-                    return Response({"date": "Choose a valid date in YYYY-MM-DD format."}, status=400)
-            elif period == "today":
-                date_from = date_to = today
-            else:
-                return Response({"period": "Choose today, yesterday, week, month, or date."}, status=400)
             sales_employees = [item for item in Employee.objects.filter(
                 is_deleted=False, status__in=["ACTIVE", "PROBATION", "NOTICE_PERIOD"]
             ).select_related("department", "structure_location", "user_account").order_by("first_name", "last_name") if employee_is_sales(item)]
             team = [self._employee_dashboard(item, date_from, date_to) for item in sales_employees]
             return Response({"view": "hod", "date_from": date_from.isoformat(), "date_to": date_to.isoformat(), "period": period, "team": team})
 
-        return Response({"view": "employee", "date_from": today.isoformat(), "date_to": today.isoformat(), **self._employee_dashboard(employee, today, today)})
+        return Response({"view": "employee", "period": period, "date_from": date_from.isoformat(), "date_to": date_to.isoformat(), **self._employee_dashboard(employee, date_from, date_to)})
 
     def _employee_dashboard(self, employee, date_from, date_to):
         participant_visits = ClientVisit.objects.filter(Q(owner=employee) | Q(attendees=employee)).distinct()
