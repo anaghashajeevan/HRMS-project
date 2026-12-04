@@ -49,7 +49,11 @@ def sync_client_visit_to_salespie(visit_id):
             "contact_name": visit.meeting_with,
             "contact_phone": visit.meeting_contact,
         },
-        "opportunity": {
+    }
+    # A Not Interested outcome still creates the client account, but it must
+    # not create a contact or opportunity in SalesPie.
+    if interested:
+        payload["opportunity"] = {
             "meeting_date": visit.meeting_date.isoformat(),
             "start_time": visit.start_time.isoformat(),
             "end_time": visit.end_time.isoformat(),
@@ -60,9 +64,8 @@ def sync_client_visit_to_salespie(visit_id):
             "customer_pic": visit.meeting_with,
             "customer_pic_phone": visit.meeting_contact,
             "outcome": "interested" if interested else "not_interested",
-            "rank": "Rank E" if interested else None,
-        },
-    }
+            "rank": "Rank E",
+        }
     try:
         response = requests.post(
             f"{base_url}/{path}/",
@@ -74,12 +77,10 @@ def sync_client_visit_to_salespie(visit_id):
         result = response.json()
         if not isinstance(result, dict) or result.get("success") is False:
             raise ValueError("SalesPie did not confirm successful processing.")
-        account_id = opportunity_id = contact_id = None
+        account_id = _required_id(result, "account_id")
+        opportunity_id = contact_id = None
         if interested:
-            account_id = _required_id(result, "account_id")
             opportunity_id = _required_id(result, "opportunity_id")
-        else:
-            contact_id = _required_id(result, "contact_id")
     except (requests.RequestException, ValueError, TypeError, KeyError) as exc:
         error_response = getattr(exc, "response", None)
         upstream_status = getattr(error_response, "status_code", None)
