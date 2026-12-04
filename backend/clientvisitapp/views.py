@@ -408,12 +408,11 @@ class SalesActivityAPIView(APIView):
         completed_visits = participant_visits.filter(status=ClientVisit.STATUS_APPROVED, checked_out_at__isnull=False).order_by("-meeting_date", "-start_time")
         activities = SalesActivity.objects.filter(employee=employee, created_at__date__range=(date_from, date_to)).select_related("visit", "visit__owner").prefetch_related("visit__attendees")
         actuals = {row["action_category"]: row["count"] for row in activities.exclude(action_category="").values("action_category").annotate(count=Count("id"))}
-        # Visit totals use the scheduled meeting date. A prospect is created when
-        # the employee submits the checkout outcome, so count Interested outcomes
-        # by their checkout date instead of the scheduled date.
-        period_visits = completed_visits.filter(meeting_date__range=(date_from, date_to))
-        prospect_count = completed_visits.filter(
-            checked_out_at__date__range=(date_from, date_to),
+        # These status cards report completed visit activity. The outcome and
+        # completed visit are recorded at checkout, which may differ from the
+        # scheduled meeting date (for example, if checkout happens after midnight).
+        period_visits = completed_visits.filter(checked_out_at__date__range=(date_from, date_to))
+        prospect_count = period_visits.filter(
             meeting_outcome=ClientVisit.MEETING_INTERESTED,
         ).values("customer_company").distinct().count()
         rows = [{
