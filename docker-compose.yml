@@ -510,6 +510,9 @@ services:
       dockerfile: Dockerfile
     container_name: hrms_backend
     restart: unless-stopped
+    ports:
+      # Django Admin is available only from this PC, never from the LAN.
+      - "127.0.0.1:8011:8000"
     env_file:
       - .env
     environment:
